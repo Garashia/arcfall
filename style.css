@@ -35,7 +35,8 @@ svg{width:52%;stroke:currentColor;fill:none;stroke-width:2;stroke-linejoin:round
 #prompt span{color:var(--gold);font-size:1.18em}
 #looktip{top:calc(var(--top) + 77px);color:#e7fcff;font-size:clamp(12px,1.3vmin,15px)}
 #toast{top:21%;font-size:clamp(18px,3vmin,42px);color:white;text-shadow:0 2px 5px #000,0 0 14px #08a8ff;transition:opacity .18s}
-#combo{left:var(--left);top:calc(var(--top) + max(70px,6.6vw));font:bold italic clamp(22px,3.4vmin,48px) Arial;color:var(--gold)}
+#combo:not(:empty)::after{display:block;content:'';height:3px;margin-top:4px;background:linear-gradient(90deg,#fb3e2b,#ffc347);transform-origin:left;transform:scaleX(var(--leftover,1));box-shadow:0 0 6px #ff461e99}
+#combo{transform-origin:left;left:var(--left);top:calc(var(--top) + max(70px,6.6vw));font:bold italic clamp(22px,3.4vmin,48px) Arial;color:var(--gold)}
 dialog{color:#eefdff;border:1px solid #57f9ff88;background:linear-gradient(135deg,#101b36,#070a1c);border-radius:16px;padding:0;max-width:min(430px,91vw);max-height:91dvh;overflow:auto;box-shadow:0 12px 90px #02051d}
 dialog::backdrop{background:#04071bb5;backdrop-filter:blur(5px)}
 .sheet{padding:clamp(16px,4vw,36px);font-size:14px;line-height:1.65}
@@ -67,7 +68,7 @@ input{accent-color:#11d9ef;width:18px;height:18px}
  #center{gap:4px;padding:0 9px;font-size:12px}
  #prompt{font-size:12px;padding:7px 8px}
  #looktip{top:calc(var(--top) + 59px)}
- #combo{top:calc(var(--top) + 54px);font-size:18px}
+ #combo{top:calc(var(--top) + 54px);font-size:15px}
 }
 @media(max-width:360px){.brand>b{font-size:18px}.district{left:49%;width:102px}.controls button{width:40px}}
 @media(max-height:480px) and (orientation:landscape){

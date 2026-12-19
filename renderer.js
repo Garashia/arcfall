@@ -57,7 +57,7 @@ void main(){
  gl_Position=vec4(vec2(dot(d,R),dot(d,U))*scale,1.0018*depth-.51,depth);
 }`,common+`
 in vec2 uv;in vec3 tint;in vec3 wp;in float depth;in float live;flat in float mode;
-uniform sampler2D atlas,reflection;uniform vec2 res;out vec4 outColor;
+uniform sampler2D atlas,reflection,turbulence;uniform vec2 res;out vec4 outColor;
 float hash(vec2 a){return fract(51.883*fract(dot(a,vec2(.06711056,.00583715))));}
 void main(){
  vec3 c=tint;float alpha=1.;
@@ -73,8 +73,25 @@ void main(){
  if(mode>3.5){
    float r=length(uv*2.-1.);if(r>1.)discard;
    if(mode<4.5){alpha=pow(1.-r,2.4);}
-   else if(mode<5.5){alpha=(1.-smoothstep(.52,1.,r))*.75;c*=1.-.41*r;}
-   else {alpha=(1.-smoothstep(.71,1.,r))*.76;c=mix(c,vec3(1.,.95,.5),1.-smoothstep(.11,.73,r));}
+   else {
+    float age=fract(mode)*2.5;
+    vec2 t=uv+wp.xz*.078+vec2(.023,.146)*clock;
+    float a=texture(turbulence,t*.87).r;
+    float b=texture(turbulence,t*2.53+vec2(-.1,.15)*age+.23*a).r;
+    float n=.62*a+.38*b;
+    float d=(1.-r)+.88*(n-.52);
+    float edge=1.-smoothstep(.72,1.,r);
+    if(mode<5.5){
+     alpha=smoothstep(.05,.68,d)*edge*.91*(1.-smoothstep(.51,.99,age));
+     float light=flare.w/(1.+.31*dot(wp-flare.xyz,wp-flare.xyz));
+     c=c*(.51+n*.94-.22*r)+vec3(.94,.28,.045)*(1.-n)*light;
+    }else if(mode<6.5){
+     float heat=clamp(d*1.33-.56*age,0.,1.);
+     alpha=edge*smoothstep(.03,.55,d)*(1.-smoothstep(.6,1.,age))*.84;
+     c=mix(vec3(.54,.035,.009),vec3(1.,.35,.025),smoothstep(.06,.67,heat));
+     c=mix(c,vec3(1.,.94,.55),smoothstep(.65,1.,heat));
+    }else{alpha=edge*smoothstep(-.03,.56,d)*.9;}
+   }
  }
  if(mode<3.5){
    c*=mix(vec3(.13,.17,.24),vec3(1.),live);
@@ -95,9 +112,16 @@ void main(){
  }
  outColor=vec4(sum,1.);
 }`);
-const present=program(screenVert,`in vec2 uv;uniform sampler2D src,bloom;out vec4 outColor;
+const present=program(screenVert,`in vec2 uv;uniform sampler2D src,bloom;uniform vec4 impactRing;uniform float aspect;out vec4 outColor;
 void main(){
- vec3 c=texture(src,uv).rgb+texture(bloom,uv).rgb*.88;
+ vec2 q=uv;
+ if(impactRing.w>0.){
+  vec2 dv=uv-impactRing.xy;
+  float dist=length(dv*vec2(aspect,1.));
+  float w=1.-smoothstep(.0,.037,abs(dist-impactRing.z));
+  q+=dv/max(.05,dist)*impactRing.w*w*w;
+ }
+ vec3 c=texture(src,q).rgb+texture(bloom,q).rgb*.88;
  c*=1.075-.43*dot(uv-.5,uv-.5);
  outColor=vec4(c,1.);
 }`);
@@ -108,6 +132,28 @@ function tex(){
  return t
 }
 const atlasTexture=tex();
+// Tileable octave noise, baked once. Both reflection and main passes sample the same field.
+const turbulentTexture=tex();
+function makeTurbulence(){
+ const n=128,field=new Float32Array(n*n),data=new Uint8Array(n*n);
+ let seed=1337;
+ for(let f=4;f<=128;f*=2){
+  const vals=Array.from({length:f*f},()=>((seed=seed*16807%2147483647)/2147483647)-.5);
+  const pick=(x,y)=>vals[(x%f)+f*(y%f)];
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const a=x*f/n,b=y*f/n,i=floor(a),j=floor(b);
+   let rx=a-i,ry=b-j;rx*=rx*(3-2*rx);ry*=ry*(3-2*ry);
+   field[x+n*y]+=((pick(i,j)*(1-rx)+pick(i+1,j)*rx)*(1-ry)+(pick(i,j+1)*(1-rx)+pick(i+1,j+1)*rx)*ry)*Math.pow(4/f,.72)
+  }
+ }
+ for(let i=0;i<field.length;i++)data[i]=255*clamp(.5+field[i]*.72);
+ gl.bindTexture(gl.TEXTURE_2D,turbulentTexture);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,n,n,0,gl.RED,gl.UNSIGNED_BYTE,data);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+ gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+}
+makeTurbulence();
 function upload(img){
  gl.bindTexture(gl.TEXTURE_2D,atlasTexture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
  gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
@@ -157,10 +203,15 @@ class Batch{
 }
 const fixed=new Batch(),buildings=new Batch(),movable=new Batch(),gas=new Batch(),sparkles=new Batch(),pavement=new Batch();
 let batch=fixed,zone=-1;
-function quad(a,b,c,d,color,mode=0,tile=0){
+function quad(a,b,c,d,color,mode=0,tile=0,crop=null){
  const [r,g,h]=rgb(color),dst=batch.data;
  const u=(tile%4+.006)*.25,v=(floor(tile/4)+.006)*.25,s=mode>=4?0:u,t=mode>=4?0:v,w=mode>=4?1:.247;
  function vertex(p,x,y){dst.push(p[0],p[1],p[2],r,g,h,x,y,mode,zone)}
+ if(crop){
+  const x=s+crop.u*w,y=t+crop.v*w,x1=x+crop.sw*w,y1=y+crop.sh*w;
+  vertex(a,x,y);vertex(b,x1,y);vertex(c,x1,y1);vertex(a,x,y);vertex(c,x1,y1);vertex(d,x,y1);
+  return
+ }
  vertex(a,s,t);vertex(b,s+w,t);vertex(c,s+w,t+w);vertex(a,s,t);vertex(c,s+w,t+w);vertex(d,s,t+w)
 }
 function panel(p,r,u,c,m=0,t=0){
@@ -184,6 +235,7 @@ function scenePass(obj,side){
  gl.disable(gl.DEPTH_TEST);view(sky,side);gl.drawArrays(gl.TRIANGLES,0,3);
  gl.enable(gl.DEPTH_TEST);view(world,side);bind(world,0,atlasTexture,'atlas');
  bind(world,1,side>0?wet.t:atlasTexture,'reflection');
+ bind(world,2,turbulentTexture,'turbulence');gl.uniform1f(loc(world,'clock'),time);
  gl.uniform2f(loc(world,'res'),base.w,base.h);gl.uniform1fv(loc(world,'sectors[0]'),power);
  if(side>0)pavement.draw();
  fixed.draw();buildings.draw();movable.draw();
@@ -200,6 +252,15 @@ function render(){
   gl.uniform2f(loc(blur,'stepUV'),i?0:1.3/lightA.w,i?1.3/lightA.h:0);gl.uniform1f(loc(blur,'first'),i?0:1);
   gl.drawArrays(gl.TRIANGLES,0,3)
  }
- useTarget(null);gl.useProgram(present);bind(present,0,base.t,'src');bind(present,1,lightB.t,'bloom');gl.drawArrays(gl.TRIANGLES,0,3);
+ useTarget(null);gl.useProgram(present);bind(present,0,base.t,'src');bind(present,1,lightB.t,'bloom');
+ let ring=[0,0,0,0];
+ if(!calm)for(const w of ripples){
+  const pt=screenPos(w.p);if(!pt)continue;
+  const u=clamp((time-w.start)/.36),intensity=.017*w.weight*(1-u)**2;
+  if(intensity>ring[3]&&pt[0]>=0&&pt[0]<=W&&pt[1]>=0&&pt[1]<=H)
+   ring=[pt[0]/W,1-pt[1]/H,.018+.37*(1-(1-u)**2),intensity]
+ }
+ gl.uniform1f(loc(present,'aspect'),aspect);gl.uniform4fv(loc(present,'impactRing'),ring);
+ gl.drawArrays(gl.TRIANGLES,0,3);
 }
 

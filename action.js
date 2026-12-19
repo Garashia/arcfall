@@ -1,5 +1,5 @@
 'use strict';
-let waves=[],mixBus;
+let waves=[],mixBus,comboCount=0,lockUntil=0;
 let score=0,streak=0,streakTTL=0,slow=0,shake=0,shock=0,lastMsg='',toast=0;
 let particles=[],shots=[],events=[],fallen=[],bolts=[],markers=[];
 let pulls=0,charged=0,audioCtx=null,noiseBuffer=null,mute=false,calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -26,15 +26,29 @@ function tone(f,end,life,volume,shape='sine',offset=0){
  freq.setValueAtTime(f,t);freq.exponentialRampToValueAtTime(end,t+life);src.start(t);src.stop(t+life)
 }
 function zap(vol){tone(4800,980,.131,.103*vol,'noise');tone(1200,93,.106,.046*vol,'sawtooth')}
-function boom(vol){tone(168,25,.51,.27*vol);tone(3400,133,1.19,.43*vol,'noise');tone(260,39,.389,.11*vol,'triangle',.09)}
+function boom(vol){
+ const pitch=rnd(.83,1.08);
+ tone(212*pitch,31,.59,.32*vol);tone(5230,230,.45,.39*vol,'noise');
+ tone(101*pitch,34,1.01,.18*vol,'triangle',.053);
+ tone(660,54,1.47,.45*vol,'noise',.066);
+ tone(1202,90,.85,.112*vol,'noise',.218)
+}
 function award(p,num,label){
- streak=streakTTL>0?min(9,streak+1):1;streakTTL=2.6;
+ comboCount=streakTTL>0?comboCount+1:1;
+ streak=min(9,comboCount);streakTTL=2.6;
+ if(comboCount>1&&comboCount<=9){
+  let f=[0,0,294,370,440,587,740,880,1174,1480][comboCount];
+  tone(f,f*1.016,.174,.033,'triangle',.061)
+ }
  score+=num*streak;
- markers.push({p,life:1.36,s:'+'+(num*streak)});
- if(label&&toast<1.82&&!(lastMsg.startsWith('⚡')&&toast>.64)){lastMsg=label;toast=1.22}
+ markers.push({p,life:1.14,s:'+'+(num*streak)});
+ if(markers.length>6)markers.shift();
+ if(label&&toast<1.82&&(time>=lockUntil||label==='ビル崩壊')){
+  lastMsg=label;toast=1.22;lockUntil=time+(label==='ビル崩壊'?1.14:.42)
+ }
 }
 function particle(type,p,v,life,r,c){
- if(particles.length>625)particles.shift();
+ if(particles.length>=625)particles.shift();
  particles.push({type,p,v,ttl:life,life,r,c,k:rnd(-6,6)})
 }
 function sparks(p,n,electric=false){
@@ -44,18 +58,20 @@ function sparks(p,n,electric=false){
 }
 function explode(p,scale=1,c=0x212034,kind='cell'){
  const vol=clamp(23/(len(sub(p,cam))+1),.14,1);
- if(scale>.68){boom(vol);shake=max(shake,scale*.062*vol);slow=max(slow,.064);shock=max(shock,.19*vol)}
- else tone(3400,388,.3,.18*vol,'noise');
- flashPoint=[...p,scale*(calm?.31:1.46)];
+ if(scale>.68){
+  boom(vol);response(p,scale,kind);
+  if(scale>=1.05)trails(p,min(1.45,scale))
+ }else tone(3400,388,.3,.18*vol,'noise');
+ flashPoint=[...p,scale*(calm?.19:1.28)];
  if(scale>.81&&!calm)waves.push({p,start:time,scale});
- sparks(p,floor(34*scale));
- for(let i=0;i<17*scale;i++){
+ sparks(p,floor(23*scale));
+ for(let i=0;i<10*scale;i++){
   particle('chunk',p,V(rnd(-10,10),rnd(1,13),rnd(-10,10)),rnd(1.04,2.4),rnd(.087,.31)*scale,pick([c,0x21202c,0x35395b,kind==='ad'?rose:0x63525a]))
  }
- for(let i=0;i<7*scale;i++){
-  const v=V(rnd(-4,4),rnd(.6,7),rnd(-4,4));
-  particle('flame',p,mul(v,scale),rnd(.28,.69),rnd(.63,1.55)*scale*(calm?.66:1),0xff4311);
-  particle('smoke',add(p,mul(v,.36)),mul(v,.7),rnd(1.6,3.6),rnd(1.05,1.88)*scale,pick([0x362b49,0x23243b,0x5a425b]))
+ for(let i=0;i<6*scale;i++){
+  const v=V(rnd(-4,4),kind==='car'?rnd(0,3):rnd(.6,7),rnd(-4,4));
+  particle('flame',p,mul(v,scale),rnd(.43,.92),rnd(.98,2.22)*scale*(calm?.66:1),0xff4311);
+  particle('smoke',add(p,mul(v,.36)),mul(v,.7),rnd(1.6,3.6),rnd(1.05,2.38)*scale,pick([0x362b49,0x23243b,0x5a425b]))
  }
 }
 function splitWire(w,i){
@@ -71,40 +87,51 @@ function splitWire(w,i){
   w.ends.push(nodes)
  }
  w.cut=time;w.nextArc=0;hub.dead=true;dirty=true;
- sparks(hit,47,true);explode(hub.p,1.07,dark);zap(1);shake=max(shake,.079);
- award(hit,1500);lastMsg='⚡  漏電   /   区画 '+(w.sector+1)+'  停電';toast=2.24;
+ sparks(hit,51,true);zap(1);shortCircuit(w,hit);
+ for(let j=0;j<4;j++){
+  const tip=add(hit,rotate(V(rnd(1.8,3.33),rnd(-2.3,.6),0),j*PI/2));
+  bolts.push({p:hit,end:tip,life:rnd(.08,.17)})
+ }
+ award(hit,1500);lastMsg='⚡  漏電   /   区画 '+(w.sector+1)+'  停電';toast=2.24;lockUntil=time+1.41;
  if(power.every(x=>!x)){
   lastMsg='全 8 区画 停電！   +10000';score+=10000;toast=5.6;
   [392,523,659,784,1047].forEach((f,i)=>tone(f,f,.7,.082,'triangle',i*.106))
  }
- for(let t of objects)if((t.type==='cell'||t.type==='car')&&!t.dead&&len(sub(t.p,hub.p))<8.45)events.push({t,at:time+rnd(.13,.41)})
 }
-function hurt(t,p,i,dir){
- if(!t||t.dead){sparks(p,15);tone(760,48,.22,.09,'noise');return}
- if(t.type==='wire'||t.type==='hub'){splitWire(lines[t.sector],i||12);return}
- const type=t.type;
+function hurt(t,p,i,dir,cause='shot'){
+ if(!t||t.dead){
+  sparks(p,15);tone(760,48,.22,.09,'noise');dust(p,.42);return
+ }
+ const type=t.type,isWire=type==='wire'||type==='hub',direct=cause==='shot';
+ const v=dir||sub(p,cam);
+ if(direct)response(p,isWire?1.18:type==='tower'?1.35:1,isWire?'arc':type==='ad'?'glass':'fire',true);
+ if(isWire){splitWire(lines[t.sector],i||12);return}
+ dirty=true;
  if(type==='tower'){
-  dirty=true;--t.hp;
-  explode(p,1.09,t.color);award(p,220,'外壁破壊');
+  --t.hp;wallHit(t,p);
+  explode(p,t.hp===0?1.57:.82,t.color,'concrete');
   if(t.hp>0){
-   for(let ad of t.ads)if(!ad.dead&&len(sub(ad.p,p))<8.8)events.push({t:ad,at:time+.14});
-   return
+   award(p,220,'外壁破壊');
+   for(let ad of t.ads)if(!ad.dead&&len(sub(ad.p,p))<8.8)events.push({t:ad,at:time+.14,from:p});
+  }else{
+   t.dead=true;dropTower(t,p,v);award(p,2800,'ビル崩壊')
   }
-  t.dead=true;
-  fallen.push({t,start:time,yaw:atan2(-dir[0],dir[2])});
-  for(let ad of t.ads)ad.dead=true;
-  for(let j=0;j<7;j++)events.push({at:time+.18+j*.24,p:add(t.p,V(rnd(-6.5,6.5),-t.h/2+rnd(1,7),rnd(-6.5,6.5)))});
-  award(p,2800,'ビル崩壊');shake=.12;
   return
  }
- t.dead=true;dirty=true;
+ t.dead=true;
  const big=type==='car'||type==='cell';
- explode(big?t.p:p,big?1.37:type==='ad'?.9:.63,t.color||t.neon||0x322b38,type);
- award(p,big?550:type==='ad'?360:150,big?'誘爆':type==='ad'?'ネオン破壊':'スパーク');
- if(big)for(let next of objects){
-  if(next.dead||next===t||next.type==='tower')continue;
-  if(len(sub(next.p,t.p))<(type==='car'?7.9:8.46))events.push({t:next,at:time+rnd(.12,.36)})
+ if(type==='car')throwCar(t,p,v);
+ if(type==='cell')throwCell(t,v);
+ if(type==='ad'){
+  breakSign(t,p);sparks(p,25,true);response(p,.82,'glass');
+  bolts.push({p,end:add(p,V(1.02,-1.7,.73)),life:.16});
+ }else{
+  explode(big?t.p:p,big?1.21:.56,t.color||0x322b38,type);
+  if(big){charGround(t.p,1.26,3.7);cascade(t.p,t,5.15)}
  }
+ const chain=cause==='debris';
+ const label=chain?'破片ヒット':cause==='arc'?'アーク誘爆':big?(type==='car'?'車両爆破':'セル噴射'):type==='ad'?'ネオン破壊':'スパーク';
+ award(p,(big?550:type==='ad'?360:150)+(chain?350:0),label)
 }
 // Sphere-expanded ray vs box, parametrized from 0 to 1 on the current ballistic step.
 function intersects(p,v,t,r){
@@ -159,7 +186,10 @@ function updateAction(dt){
  for(let m of markers)m.life-=dt;markers=markers.filter(m=>m.life>0);
  for(let e of events.slice()){
   if(e.at>time)continue;e.done=true;
-  if(e.t&&!e.t.dead)hurt(e.t,e.t.p);else if(e.p)explode(e.p,1.74)
+  if(e.station){
+   explode(e.station.p,1.18,dark,'hub');
+   cascade(e.station.p,e.station,8.54)
+  }else if(e.t&&!e.t.dead&&len(sub(e.t.p,e.from))<10.5)hurt(e.t,e.t.p,0,sub(e.t.p,e.from),'blast')
  }
  events=events.filter(e=>!e.done);
  for(let b of shots){
@@ -187,20 +217,27 @@ function updateAction(dt){
     const tip=pts.at(-1).p;
     sparks(tip,active?8:2,true);
     bolts.push({p:tip,end:add(tip,V(rnd(-1.48,1.48),-min(rnd(1.3,3.45),tip[1]-.1),rnd(-1.25,1.25))),life:rnd(.13,.29)});
-    if(active&&pts===w.ends[0])zap(.32*clamp(14/len(sub(cam,tip))))
+    if(active&&pts===w.ends[0])zap(.24*clamp(14/len(sub(cam,tip))))
    }
   }
   if(w.nextArc<=time)w.nextArc=time+(active?rnd(.084,.23):rnd(.51,1.41))
  }
+ updateWrecks(dt);
  waves=waves.filter(w=>time-w.start<.39);
  for(let a of bolts)a.life-=dt;bolts=bolts.filter(a=>a.life>0);
+ const birth=[];
  for(let a of particles){
-  a.life-=dt;a.p=add(a.p,mul(a.v,dt));
+  a.life-=dt;
+  if(a.type==='comet'&&(!a.next||a.next<=time)){
+   a.next=time+.061;
+   birth.push(a.p)
+  }a.p=add(a.p,mul(a.v,dt));
   if(a.type==='smoke'||a.type==='flame'){a.v[1]+=dt*1.22;continue}
   a.v[1]-=dt*19;
   if(a.p[1]<a.r){a.p[1]=a.r;a.v=mul(a.v,.54);a.v[1]=abs(a.v[1])}
  }
- particles=particles.filter(a=>a.life>0)
+ particles=particles.filter(a=>a.life>0);
+ for(let p of birth)particle('smoke',p,V(0,.66),.59,.26,0x786273)
 }
 function electric(a,b){
  let prev=a,steps=10;
@@ -240,30 +277,23 @@ function effects(){
   for(let i=1;i<b.path.length;i++)beam(b.path[i-1],b.path[i],.086,0xffae2f);
   box(b.p,.24,.24,.24,0xfffeea);glow(b.p,1.44,hot)
  }
- for(let f of fallen){
-  const {t,start,yaw}=f,k=clamp((time-start)/2.24),ht=(1-k*k)*t.h;
-  if(k<1){
-   // Break the facade apart floor by floor around the axis of the impact.
-   const n=Math.ceil(t.h/3.85),step=t.h/n;
-   for(let j=0;j<n;j++){
-    const y=ht-(j+.5)*step;if(y<-step)break;
-    const phase=(time-start)*5+j,angle=sin(phase)*.093*k,tilt=cos(phase)*k*.21;
-    const p=add(V(t.p[0],y,t.p[2]),rotate(V(0,0,1.83*k*(1-j/n)),yaw));
-    box(p,13.87,step,13.87,0x221c36,angle,tilt);
-    box(add(p,V(0,step/2)),14.1,.15,14.1,0x6a5161,angle,tilt);
-    for(let side=0;side<4;side++){
-     const a=angle+side*PI/2;
-     panel(add(p,rotate(V(0,0,7.02),a)),rotate(V(6.68),a),V(0,step*.42),0x906650,1,t.tile)
-    }
-   }
-  }
-  for(let j=-1;j<=1;j++)box(add(V(t.p[0],.62,t.p[2]),V(j*4.35)),4.46,1.59,11,0x2d273e,j*.24,j*.11)
- }
+ drawWrecks();
  for(let a of particles){
   let u=1-a.life/a.ttl,r=a.r;
+  if(a.type==='glass'){
+   batch=movable;
+   const dx=rotate(V(r,0,0),a.k+u*14),dy=rotate(V(0,r*1.69*cos(u*18),r*sin(u*18)),a.k);
+   const q=add(a.p,dy);
+   quad(q,add(a.p,dx),sub(a.p,mul(dy,.49)),q,cos(a.k+u*29)>.73?0xffffff:a.c);
+  }
+  if(a.type==='comet'){
+   batch=sparkles;
+   const c=mul(rgb(a.c),1-u);
+   beam(a.p,add(a.p,mul(a.v,-.104)),r*.6,c);puff(a.p,r*4.4,c);puff(a.p,r,0xffffb6)
+  }
   if(a.type==='chunk'){batch=movable;box(a.p,r*1.6,r,r*1.1,a.c,a.k*u*4,u*11)}
   if(a.type==='spark'){batch=sparkles;beam(a.p,add(a.p,mul(a.v,-.05)),r,a.c);puff(a.p,r*5,a.c)}
-  if(a.type==='smoke'){batch=gas;puff(a.p,r*(.74+u)*min(1,(1-u)*3.2),a.c,5)}
+  if(a.type==='smoke'&&dot(sub(a.p,cam),look)>.51){batch=gas;puff(a.p,r*(.54+u)*min(1,(1-u)*3.2),a.c,5+u*.38)}
  }
  batch=sparkles;
  for(let wave of waves){
@@ -274,8 +304,10 @@ function effects(){
   const tint=mul(rgb(0xffbe6e),1-u);
   for(let j=0;j<40;j++)beam(point(TAU*j/40),point(TAU*(j+1)/40),.075*(1-u),tint)
  }
- for(let a of particles)if(a.type==='flame'){
-  const r=a.r*sin((.09+.91*(1-a.life/a.ttl))*PI);
-  puff(a.p,r,a.c,6);puff(a.p,r*2.13,0xfa3709)
+ for(let a of particles)if(a.type==='flame'&&dot(sub(a.p,cam),look)>.48){
+  const r=a.r*sin((.09+.91*(1-a.life/a.ttl))*PI)*(calm?.82:1);
+  const u=1-a.life/a.ttl;
+  puff(a.p,r,a.c,6+u*.4);
+  if(r>.48)puff(a.p,r*1.82,calm?0x391204:0x90230a)
  }
 }

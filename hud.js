@@ -140,16 +140,42 @@ function overlay(yaw){
  g.fillStyle=armGradient(0,H,0,H*.28,'#050a1bae','#050a1b00');g.fillRect(0,H*.72,W,H*.28);
  if(shock>0&&!calm){g.fillStyle='rgba(255,213,169,'+shock+')';g.fillRect(0,0,W,H)}
  g.save();g.textAlign='center';g.font='italic 900 '+clamp(H*.035,17,32)+'px Arial';g.shadowColor='#100926';g.shadowBlur=5;
- for(let m of markers){
-  const p=screenPos(m.p);if(!p)continue;
-  g.fillStyle='#fff3ac';g.globalAlpha=min(1,m.life*3);g.fillText(m.s,p[0],max(64,p[1]-(1.36-m.life)*H*.13))
+ const labels=[],row=clamp(H*.035,17,32)*1.17;
+ for(let j=markers.length-1;j>=0;j--){
+  const m=markers[j],p=screenPos(m.p);
+  if(!p||p[0]<0||p[0]>W||p[1]>H||p[1]<0)continue;
+  const x=clamp(p[0],row*1.72,W-row*1.72);
+  let y=min(H*.65,p[1]-(1.35-m.life)*H*.137);
+  while(labels.some(l=>abs(l.x-x)<row*3.54&&abs(l.y-y)<row))y-=row;
+  if(y<max(H*.26,82))continue;
+  labels.push({x,y});g.fillStyle='#fff3ac';g.globalAlpha=min(1,m.life*3);
+  g.lineWidth=2;g.strokeStyle='#17122599';g.strokeText(m.s,x,y);g.fillText(m.s,x,y)
  }
- g.restore();rig();if(drag&&drag.amount>.045)preview();
+ g.restore();
+ if(impact&&!calm){
+  const pt=screenPos(impact.p),u=clamp((time-impact.start)/.31);
+  if(pt){
+   g.save();g.translate(pt[0],pt[1]);g.rotate(PI/4);g.globalAlpha=1-u;
+   const r=clamp(shortSide*.03,12,36)*(1+u*1.4);
+   for(let j=0;j<4;j++){
+    g.rotate(PI/2);
+    stroke('#080916ab',5,[r,0,r+14,0]);
+    stroke(impact.kind==='arc'?'#7fffff':'#fff5b5',2.8,[r,0,r+14,0])
+   }
+   g.restore()
+  }
+ }
+ rig();if(drag&&drag.amount>.045)preview();
  updateMap(yaw);
  $('points').textContent=String(score).padStart(6,'0');
  $('total').textContent=(8-power.reduce((a,b)=>a+b,0))+' / 8';
  $('toast').style.opacity=toast>0?1:0;
  if($('toast').textContent!==lastMsg)$('toast').textContent=lastMsg;
- $('combo').textContent=streakTTL>0&&streak>1?'×'+streak+' CHAIN':'';
+ const count=streakTTL>0&&comboCount>1?comboCount+' CHAIN  ×'+streak:'';
+ if(count!==$('combo').textContent)$('combo').textContent=count;
+ if(count){
+  $('combo').style.setProperty('--leftover',clamp(streakTTL/2.6));
+  $('combo').style.transform='scale('+(calm?1:1+.09*clamp((streakTTL-2.46)/.14))+')'
+ }
  $('prompt').hidden=!!drag||pulls>0;$('looktip').hidden=looked||!!drag||pulls>0
 }

@@ -26,7 +26,7 @@ function resume(){
  $('pause').close();paused=false;soundOn()
 }
 function reset(){
- clearInput();distance=13.6;forward();looked=false;
+ clearInput();clearWrecks();comboCount=lockUntil=0;distance=13.6;forward();looked=false;
  waves=[];particles=[];events=[];shots=[];bolts=[];markers=[];fallen=[];
  for(let t of objects){t.dead=false;if(t.type==='tower')t.hp=3;if(t.type==='car')t.dist=t.initial}
  for(let w of lines)w.ends=[];
@@ -112,14 +112,16 @@ function frame(ts){
  const elapsed=min((ts-last)/1000,.091);last=ts;
  if(!paused){
   adaptQuality(elapsed);let dt=elapsed;
-  if(slow>0&&!calm){slow-=dt;dt*=.12}else slow=0;
+  if(slow>0&&!calm){
+   const freeze=min(slow,dt);slow-=freeze;dt-=freeze*.92
+  }else slow=0;
   let dir=direction()||(stepTime>0?pulse:0);stepTime-=dt;
   velocity+=(dir*12.8-velocity)*(1-Math.exp(-dt*(dir?12:18)));distance=wrap(distance+velocity*dt,LOOP);
   acc+=dt;
   while(acc>=1/90){
    time+=1/90;traffic(1/90);updateAction(1/90);acc-=1/90
   }
-  const rail=track(distance),r=calm?0:shake;
+  const rail=track(distance),r=calm?0:shake*(drag?.24:1);
   cam=add(rail.p,V(rnd(-r,r),rnd(-r,r)+(calm?0:sin(distance*1.7)*abs(velocity)*.002),rnd(-r,r)));
   axes(rail.yaw+angle+rnd(-r,r)*.15,tilt+rnd(-r,r)*.22);
   architecture();drawStreet();effects();render();overlay(rail.yaw+angle)
