@@ -166,18 +166,7 @@ function renderDistrict(){
   }else{
    const angle=s*.71+t.id;
    if(t.car){
-    box(q,2,.81,4.17,t.car.color,angle,angle*.49);
-    const part=(x,y,z,width,h,l,col)=>{
-     const b=angle*.49;
-     box(add(q,rotate(V(x,y*cos(b)-z*sin(b),z*cos(b)+y*sin(b)),angle)),width,h,l,col,angle,b)
-    };
-    part(0,.61,-.16,1.72,.57,2.3,0x152439);
-    part(0,.926,-.16,1.76,.112,2.3,t.car.color);
-    part(0,-.07,-2.11,1.78,.12,.14,0xed2924);
-    for(let s of [-1,1]){
-     part(.68*s,.1,2.14,.41,.19,.1,0xd7ffff);
-     for(let j of [-1,1])part(s*.91,-.39,j*1.28,.31,.65,.7,0x0a1117)
-    }
+    queueCar(t.car,q,angle,angle*.49)
    }else{
     box(q,1.15,1.15,1.15,0x514768,angle,s*1.18);
     box(q,1.23,.16,1.24,0xdebdff,angle,s*1.18)

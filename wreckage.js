@@ -242,31 +242,47 @@ function drawWrecks(){
   const paint=a.bounces?0x432935:a.t.color;
   switch(a.kind){
    case 'car':
-    part(0,-.17,0,2,.67,4.1,paint);
-    part(0,-.49,0,1.74,.32,3.91,0x101022);
-    part(0,.41,-.16,1.62,.54,2.13,0x102038);
-    part(0,.72,-.16,1.72,.13,2.22,paint);
-    for(let s of [-1,1]){
-     part(.82*s,.41,.72,.105,.65,.18,paint);
-     part(.95*s,-.4,-1.31,.32,.6,.71,0x071123);
-     part(.62*s,-.05,-2.08,.53,.15,.09,0xff2042)
-    }
+    queueCar(a.t,p,a.yaw,a.pitch,a.bounces?2:1,q);
     if(!a.bounces)glow(at(0,.26,1.8),1.89,0xff5b16);
     break;
    case 'door':
-    part(0,0,0,.12,.65,1.23,paint);part(0,.48,0,.11,.42,1.2,0x263149);
+    part(0,0,0,.12,.65,1.23,paint);for(let s of [-1,1])part(0,.49,s*.571,.084,.47,.071,0x263149);
     part(0,.74,0,.1,.07,1.27,paint);break;
-   case 'wheel':
-    for(let n=0;n<8;n++){
-     const theta=TAU*n/8;
-     part(0,.23*cos(theta),.23*sin(theta),.24,.19,.19,0x080b20)
+   case 'wheel':{
+    const pt=(n,r,x)=>at(x*q,r*q*cos(n*PI/6),r*q*sin(n*PI/6));
+    for(let n=0;n<12;n++){
+     quad(pt(n,.335,-.116),pt(n+1,.335,-.116),pt(n+1,.335,.116),pt(n,.335,.116),0x171c22);
+     for(let side of [-1,1]){
+      let x=.116*side,hub=pt(0,0,x);
+      quad(pt(n,.335,x),pt(n+1,.335,x),pt(n+1,.216,x),pt(n,.216,x),0x0f1219);
+      quad(pt(n,.216,x),pt(n+1,.216,x),hub,hub,n%2?0x485460:0x222e37,-2)
+     }
     }
-    part(0,0,0,.27,.31,.31,0x73809a);break;
-   case 'stone':part(0,0,0,a.r*1.8,a.r*1.36,a.r*1.63,0x474057);break;
-   case 'cell':
-    part(0,0,0,.91,1.3,.91,0xb62441);
-    for(const s of [-1,1])part(0,s*.43,0,.95,.085,.95,0xffd437);
-    glow(at(0,-.63,0),1.4,0xff7305);break;
+    break
+   }
+   case 'stone':{
+    const r=a.r*q;
+    const chips=[at(.95*r,-.13*r,.01*r),at(.27*r,.18*r,1.02*r),at(-.86*r,-.19*r,.63*r),at(-.96*r,.19*r,-.68*r),at(.31*r,-.33*r,-.95*r)];
+    const crown=at(.31*r,.87*r,.16*r),base=at(-.26*r,-.78*r,.07*r);
+    for(let v=0;v<5;v++){
+     const b=chips[v],c=chips[(v+1)%5];
+     quad(b,c,crown,crown,v%2?0x595459:0x464552);
+     quad(c,b,base,base,v%2?0x282937:0x38303b)
+    }
+    break
+   }
+   case 'cell':{
+    const pt=(n,r,y)=>at(r*q*cos(TAU*n/10),y*q,r*q*sin(TAU*n/10));
+    for(let n=0;n<10;n++){
+     quad(pt(n,.45,.57),pt(n+1,.45,.57),pt(n+1,.45,-.58),pt(n,.45,-.58),0xb52425,-2);
+     for(let s of [-1,1]){
+      const hub=at(0,.646*s*q,0);
+      quad(pt(n,.45,.57*s),pt(n+1,.45,.57*s),hub,hub,0x33313b,-2);
+      quad(pt(n,.463,.48*s),pt(n+1,.463,.48*s),pt(n+1,.463,.39*s),pt(n,.463,.39*s),0xff8022)
+     }
+    }
+    glow(at(0,-.63,0),1.4,0xff7305);break
+   }
    case 'panel':{
     const hw=a.width*.49*q,hh=a.height*.49*q;
     const light=(a.glitter?.92:.28)*max(.11,1-a.age*.66);
@@ -308,12 +324,23 @@ function drawWrecks(){
    const dirs=[iz,ix,mul(iz,-1),mul(ix,-1)];
    for(let j=0;j<4;j++){
     const p=add(center,mul(dirs[j],6.945)),r=mul(dirs[(j+1)%4],6.72),u=mul(iy,step*.433);
-    quad(sub(add(p,u),r),add(add(p,u),r),add(sub(p,u),r),sub(sub(p,u),r),k<.04?0xa692ae:0x785146,1,t.tile,{u:0,v:(floor(l.h/step)%5)/5,sw:1,sh:.2})
+    quad(sub(add(p,u),r),add(add(p,u),r),add(sub(p,u),r),sub(sub(p,u),r),k<.04?0x443b3d:0x322629,1,t.tile,{u:0,v:(floor(l.h/step)%5)/5,sw:1,sh:.2})
    }
   }
+  // The footprint fills only as the floors actually reach the ground.
+  const settled=levels.filter(l=>l.done).length;
+  if(!settled)continue;
+  const pile=min(1,settled/4);
   for(let j=-2;j<=2;j++){
-   box(add(V(t.p[0],.68,t.p[2]),V(j*2.69)),2.99,1.54,11,0x29283c,j*.159,j*.134);
-   box(add(V(t.p[0],1.2,t.p[2]),V(j*1.63,0,j*2.2)),3.9,1.7,3.5,0x434356,j*.6,j*.34)
+   const seed=t.p[0]+j*47.77;
+   const at=(x,y,z)=>V(t.p[0]+x,.21+y*pile,t.p[2]+z);
+   box(at(j*2.4,.27,0),2.79,.82*pile,10.5,0x38343a,j*.136,j*.089*pile);
+   box(at(j*1.67,.86,j*2.12),3.95,1.17*pile,3.51,0x49464a,j*.6,j*.316*pile);
+   for(let s of [-1,1]){
+    const angle=sin(seed*s);
+    box(at(j*2.25,.91,s*4.85),2.6,.39*pile,2.76,0x605956,angle*.86,angle*pile);
+    box(at(j*2.16,1.28,s*3.91),.18,.19,3.12,0x392921,angle,.91*pile*angle)
+   }
   }
  }
  for(const e of overloads){

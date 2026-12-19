@@ -36,7 +36,7 @@ function constructDistrict(){
 function updateTitle(){
  document.body.dataset.district=stage;
  const info=districts[stage];
- document.title='ARC//FALL ｜ 0'+(stage+1)+' '+info.name+' ｜ 四都夜行';
+ document.title='ARC//FALL ｜ 0'+(stage+1)+' '+info.name+' ｜ 四都夜行 v1.3';
  $('stageName').textContent='0'+(stage+1)+'  '+info.name;
  $('choose').setAttribute('aria-label','ステージ選択　現在は'+info.name);
  $('choose').style.setProperty('--accent',info.color)

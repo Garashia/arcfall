@@ -130,16 +130,16 @@ function layout(){
  // Upload the eaves, balconies and cooling units once per district.
  batch=fronts;facadeRanges.length=0;lamps3d.length=0;
  for(let i=0;i<objects.length;i++){
-  if(objects[i].type!=='tower')continue;
+  if(!['tower','cell','hub','signal','lamp'].includes(objects[i].type))continue;
   const start=batch.data.length/10;
-  streetFront(objects[i]);
+  if(objects[i].type==='tower')streetFront(objects[i]);else streetFixture(objects[i]);
   facadeRanges.push({owner:i,start,count:batch.data.length/10-start})
  }
  fronts.send();
  const paints=[0xd9961b,0x762d29,0x204552,0xaaaab1,0x19222c,0xe5a118];
  for(let q=0;q<2;q++)for(let road of [-48,0,48])for(let s of [-1,1])for(let j=0;j<4;j++){
-  let dist=8+48*j+rnd(-6,6);
-  if(!q&&road===-48&&j===0)dist=s===1?-6:12;
+  let dist=12+48*j+rnd(-3.5,3.5);
+  if(!q&&road===-48&&j===0)dist=s===1?-9:12;
   const car=object('car',V(),q?V(4.22,1.62,2.04):V(2.04,1.62,4.22),{road,s,q,dist,initial:dist,ang:q*PI/2+(s<0?PI:0),color:paints[(j+q+(s<0?2:0)+abs(road)/48)%paints.length]});cars.push(car)
  }
  traffic(0)
@@ -150,7 +150,7 @@ function traffic(dt){
   const pos=wrap(t.dist+96,192)-96,dx=wrap(-pos*t.s,48);
   const wait=(floor(time/6)+t.q)%2!==0||time%6>5;
   const following=cars.some(other=>t!==other&&!other.dead&&other.road===t.road&&other.q===t.q&&other.s===t.s&&wrap((other.dist-t.dist)*t.s,192)<6);
-  if(!following&&!(wait&&dx>12.8&&dx<13.8))t.dist+=dt*t.s*(wait&&dx>=13.8&&dx<19?3.5:7.9);
+  if(!following&&!(wait&&dx>7.8&&dx<13.8))t.dist+=dt*t.s*(wait&&dx>=13.8&&dx<19?3.5:7.9);
   t.p=rotate(V(t.road-t.s*3.18,.87,wrap(t.dist+96,192)-96),t.q*PI/2)
  }
 }
@@ -163,104 +163,38 @@ function architecture(){
   zone=-1;
   switch(o.type){
    case 'tower':
-    box(p,13.9,h,13.9,o.color);
-
-    zone=sector;
-
-    if(h>18)box(at(0,h/2-.43,0),14.04,.091,14.04,neon);
+    // Chamfered corners leave a shadow line between adjacent bays.
     for(let q=0;q<4;q++){
-     const angle=q*PI/2,dir=rotate(V(6.72),angle);
-     let n=Math.ceil((h-5)/17),step=(h-5)/n;
-     for(let j=0;j<n;j++){
-      panel(add(p,rotate(V(0,5+step*(j+.5)-h/2,6.97),angle)),dir,V(0,step*.49),o.hp===3?0xffffff:o.hp===2?0xb47a6a:0x4d3c44,1,o.tile)
-     }
-     panel(add(p,rotate(V(0,1.75-h/2,6.97),angle)),dir,V(0,1.51),stage===2?0x98cace:0xf2f0c8,1,15)
+     const angle=q*PI/2,pos=(x,y,z)=>add(p,rotate(V(x,y,z),angle));
+     const r=rotate(V(6.61),angle);
+     panel(pos(0,0,6.95),r,V(0,h/2),o.color);
+     panel(pos(6.78,0,6.78),rotate(V(.17,0,-.17),angle),V(0,h/2),material(o.color,1.63));
+     windowWall(o,q)
     }
+    box(at(0,h/2-.12,0),13.88,.24,13.88,o.color);
+    zone=sector;
+    if(h>18)box(at(0,h/2-.43,0),14.04,.091,14.04,neon);
     if(h>19)box(at(6.95,2.48,-6.95),.067,h-5,.067,neon);
     break;
    case 'ad':
     box(p,o.w+.24,o.l+.23,o.t,0x060a20,a);zone=sector;
     for(let d of [-1,1])panel(at(0,0,d*(o.t/2+.017)),rotate(V(o.w/2*d),a),V(0,o.l/2),0xffffff,1,o.idx);
     break;
-   case 'signal':
-    box(p,.62,1.47,.51,0x110c1d,a);
-    for(let i of [-1,1])box(at(i*.327,0,0),.047,1.47,.5,0xeca238,a);
-    for(let y of [-.46,0,.46])box(at(0,y+.2,.35),.47,.04,.26,dark,a);
-    break;
-   case 'lamp':zone=sector;box(p,.55,.21,1.56,0x9fffff,a);break;
-   case 'hub':
-    box(p,1.54,2.27,1.54,0x181932);
-    for(let i of [-1,1])box(at(0,i*.91,0),1.61,.19,1.61,hot);
-    zone=sector;
-    for(let j=0;j<4;j++){
-     let angle=j*PI/2;panel(add(p,rotate(V(0,0,.79),angle)),rotate(V(.76),angle),V(0,.78),0xffffff,1,14)
-    }break;
-   case 'cell':
-    box(p,.91,1.33,.91,0x9a153d);
-    for(let i of [-1,1])box(at(0,i*.4,0),.97,.104,.97,0xff8930);
-    box(at(0,.665,.15),.4,.13,.32,hot);break
   }
  }
- zone=-1;buildings.send()
+ zone=-1;buildings.send();windows.send()
 }
 function glow(p,r,c){const old=batch;batch=sparkles;puff(p,r,c);batch=old}
 function drawStreet(){
  batch=movable;zone=-1;
- for(let t of cars){
-  const {p,ang:a,color}=t,d=sub(p,cam);if(t.dead||dot(d,look)<-4||dot(d,d)>8100)continue;
-  const at=(x,y,z)=>add(p,rotate(V(x,y,z),a)),close=dot(d,d)<1800;
-  box(at(0,-.13,0),2,.77,4.16,color,a);
-  if(close){
-   box(at(0,-.37,0),1.89,.16,4.29,0x202431,a);
-   box(at(0,-.07,-2.13),.47,.167,.055,0xffedc4,a);
-   box(at(0,-.232,2.13),.47,.167,.055,0xd4e1dd,a);
-   for(let d of [-1,1])box(at(1.025*d,.32,.71),.17,.11,.25,color,a)
-  }
-  const glass=0x101e2b;
-  const corners=(y,w,z)=>[at(-w,y,z),at(w,y,z)];
-  const [a1,a2]=corners(.251,.93,-1.6),[b1,b2]=corners(.251,.93,1.55),[c1,c2]=corners(.798,.769,-1.11),[d1,d2]=corners(.798,.769,.77);
-  quad(c1,c2,a2,a1,glass);quad(d2,d1,b1,b2,0x37444a);
-  quad(c1,d1,b1,a1,glass);quad(d2,c2,a2,b2,glass);
-  for(let e of [[a1,c1],[a2,c2],[b1,d1],[b2,d2]])strut(...e,.052,color);
-  box(at(0,.818,-.16),1.59,.087,1.93,color,a);
-  if(color===0xd9961b||color===0xe5a118)box(at(0,.968,0),.72,.23,.31,0xffe288,a);
-  if(close){
-   box(at(0,-.33,0),2.04,.135,4.21,0x131028,a);
-   box(at(0,-.06,2.11),.88,.26,.09,dark,a);
-   box(at(0,-.065,-2.09),1.82,.098,.046,0xff2447,a);
-   for(let i of [-1,1]){
-    box(at(i*.866,.5,-.25),.06,.7,.16,color,a);
-    for(let j of [-1,1]){
-     const p=at(i*.98,-.532,j*1.33),v=rotate(V(0,0,1),a);
-     for(let k=0;k<9;k++){
-      const fa=k*TAU/9,fb=fa+TAU/9,e=add(p,rotate(V(.1*i),a));
-      const rim=(t,r)=>add(e,add(mul(v,r*cos(t)),V(0,r*sin(t))));
-      quad(rim(fa,.367),rim(fb,.367),rim(fb,.199),rim(fa,.199),0x080b11);
-      quad(rim(fa,.199),rim(fb,.199),e,e,k%2?0x242631:0x68717b)
-     }
-    }
-   }
-  }
-  for(let j of [-1,1]){
-   const color=j===1?0xaaffff:0xff1b38;
-   for(let i of [-1,1]){
-    let pt=at(.68*i,.032,j*2.1);
-    panel(pt,rotate(V(.251),a),V(0,.088),color);
-    if(close){
-     glow(at(.68*i,.032,j*2.19),.87,color);
-     const ref=batch;batch=sparkles;
-     panel(at(.65*i,-.796,j*3.33),rotate(V(.83),a),rotate(V(0,0,1.9),a),j===1?0x486771:0x6d1021,4);
-     batch=ref
-    }
-   }
-  }
- }
+ fleet.length=0;
+ for(let t of cars)if(!t.dead)queueCar(t,t.p,t.ang,0,0,1,true);
  for(let {dead,p,sector,phase,ang} of signals){
-  if(dead||!power[sector])continue;
+  if(dead||!power[sector]||dot(sub(p,cam),look)<-1)continue;
   let c=(floor(time/6)+phase)%2!==0?0:time%6>5?1:2;
   for(let j=0;j<3;j++){
    let pt=add(p,rotate(V(0,.46-.46*j,.297),ang)),color=[0xff1425,hot,0x16ff92][j];
-   panel(pt,rotate(V(.186),ang),V(0,.171),j===c?color:0x302439);
+   panel(pt,rotate(V(.186),ang),V(0,.181),j===c?color:0x292532,-1);
    if(c===j)glow(add(pt,rotate(V(0,0,.32),ang)),1.02,color)
   }
  }

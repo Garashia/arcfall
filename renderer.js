@@ -81,23 +81,52 @@ void main(){
    float pool=texture(turbulence,ground*.053).r;
    float bump=texture(turbulence,ground*vec2(.33,2.71)).r-.5;
    vec2 bend=vec2((grain-.5)*.003+bump*.011,(grain-.5)*.032+bump*.05)*(1.25-pool*.88);
+   // World-anchored rain impacts deform the reflected street, not the camera.
+   float crest=0.;
+   if((district==0||district==2)&&depth<31.&&pool>.31){
+    vec2 cell=floor(ground*1.26);
+    float id=hash(cell);
+    vec2 offset=fract(ground*1.26)-.36-.28*vec2(id,hash(cell+29.));
+    float radius=length(offset);
+    float age=fract(id*23.+clock*.87);
+    float phase=radius-age*.42;
+    float envelope=(1.-smoothstep(.004,.061,abs(phase)))*(1.-age)*smoothstep(.31,.68,pool);
+    crest=sin(phase*132.)*envelope;
+    bend+=offset/max(.015,radius)*crest*.017;
+   }
    vec3 refl=texture(reflection,p+bend).rgb;
    float wet=.23+.56*smoothstep(.25,.8,pool);
    float stone=texture(turbulence,ground*.71).r;
-   c=vec3(.029,.039,.051)+stone*.033+refl*wet*(.85+grain*.22);
+   c=vec3(.029,.039,.051)+stone*.033+vec3(.073,.105,.136)*max(crest,0.)+refl*wet*(.85+grain*.22);
    if(district==3)c+=vec3(.16,.21,.26)*smoothstep(.39,.71,pool-.12*grain);
    if(district==2&&abs(wp.x)>55.1&&abs(wp.z)<40.92&&abs(wp.z)>7.1){
     vec2 waves=vec2(sin(wp.x*2.+clock),cos(wp.z*2.+clock*.8))*.013+vec2(0.,bump*.053);
     c=vec3(.016,.066,.08)+texture(reflection,p+waves+bend).rgb*.82;
    }
  }
- if(mode<.5&&max(c.r,max(c.g,c.b))<.9){
+ if(mode<-.5){
+  if(mode> -1.5){
+   vec2 q=uv*2.-1.;float rr=dot(q,q);
+   if(rr>1.)discard;
+   float diode=1.-smoothstep(.28,.49,length(fract(q*7.)-.5));
+   c*=1.18-.42*rr-.34*(1.-diode)*(1.-smoothstep(4.,17.,depth));
+   c+=vec3(.43,.52,.58)*max(.0,1.-length(q+vec2(.28,.44))*2.7);
+  }else{
+   vec3 norm=normalize(cross(dFdx(wp),dFdy(wp)));
+   vec3 r=reflect(normalize(wp-eye*vec3(1.,mirror,1.)),norm);
+   float band=pow(max(0.,1.-abs(r.y-.41)),14.);
+   float brush=hash(floor(vec2(wp.x+wp.z,wp.y)*vec2(14.,217.)));
+   c*=.71+.16*brush+.09*r.y;
+   c+=fogTint*(.07+.39*band)+vec3(.22,.11,.049)*pow(max(.0,1.-abs(r.x+.1)),16.);
+  }
+ }
+ if(mode>=0.&&mode<.5&&max(c.r,max(c.g,c.b))<.9){
   vec2 grainUV=vec2(wp.x+wp.z,wp.y+wp.z*.2);
   c*=.86+.2*texture(turbulence,grainUV*.28).r+.076*hash(floor(grainUV*34.));
   c+=fogTint*.033;
  }
  if(mode>.5&&mode<1.5){
-  // Alternating backlit rooms, ink, dust and the reflected skylight on glass.
+  // Printed ink, dust and skylight on the remaining atlas surfaces.
   c*=.941+.1*hash(floor(gl_FragCoord.xy));
   c+=fogTint*.061*clamp(wp.y*.052,0.,1.);
  }
@@ -251,7 +280,9 @@ class Batch{
   for(let part of ranges){
    const o=objects[part.owner];if(o.dead)continue;
    const p=sub(o.p,cam),x=abs(dot(right,p)),z=dot(look,p);
-   if(z<-15-o.h*.5||x>max(0,z+o.h*.5+12)*aspect*FOV+13)continue;
+   if(o.h){
+    if(z<-15-o.h*.5||x>max(0,z+o.h*.5+12)*aspect*FOV+13)continue
+   }else if(z< -2||x>max(0,z+2)*aspect*FOV+2||z>85)continue;
    gl.drawArrays(gl.TRIANGLES,part.start,part.count)
   }
  }
@@ -261,7 +292,7 @@ const fixed=new Batch(),buildings=new Batch(),movable=new Batch(),gas=new Batch(
 let batch=fixed,zone=-1;
 function quad(a,b,c,d,color,mode=0,tile=0,crop=null){
  const [r,g,h]=rgb(color),dst=batch.data;
- const u=(tile%4+.006)*.25,v=(floor(tile/4)+.006)*.25,s=mode>=4?0:u,t=mode>=4?0:v,w=mode>=4?1:.247;
+ const u=(tile%4+.006)*.25,v=(floor(tile/4)+.006)*.25,plain=mode>=4||mode<0,s=plain?0:u,t=plain?0:v,w=plain?1:.247;
  function vertex(p,x,y){dst.push(p[0],p[1],p[2],r,g,h,x,y,mode,zone)}
  if(crop){
   const x=s+crop.u*w,y=t+crop.v*w,x1=x+crop.sw*w,y1=y+crop.sh*w;
@@ -295,6 +326,7 @@ function scenePass(obj,side){
  gl.uniform2f(loc(world,'res'),base.w,base.h);gl.uniform1fv(loc(world,'sectors[0]'),power);
  if(side>0)pavement.draw();
  fixed.draw();buildings.draw();fronts.draw(facadeRanges);movable.draw();
+ drawGlazing(side);drawFleet(side);gl.useProgram(world);
  gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gas.draw();
  gl.blendFunc(gl.SRC_ALPHA,gl.ONE);sparkles.draw();
 }

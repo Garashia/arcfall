@@ -93,7 +93,24 @@ function streetFront(o){
   part(0,3.31,7.37,14,.24,1.39,0x181d22);
   quad(at(-6.99,3.86,6.97),at(6.99,3.86,6.97),at(6.99,3.37,8.31),at(-6.99,3.37,8.31),stage===3?0xcbd5de:0x32343d);
   part(0,3.33,8.31,14,.14,.1,stage===3?0xdde3ea:0x4a4548);
-  for(let i=-3;i<=3;i++)part(i*2.18,1.77,7.075,.154,3.2,.25,0x301c18);
+  for(let i=-3;i<=3;i++)part(i*2.18,1.77,7.075,.107,3.2,.25,wood?0x361e18:0x26303c);
+  for(let i of [-1,1]){
+   part(i*1.92,1.34,7.105,.052,.67,.075,0xa69471);
+   part(i*2.18,1.81,7.157,.053,3.05,.042,wood?0x934820:0x667982)
+  }
+  part(0,.241,7.18,13.3,.085,.58,0x454046);
+  part(0,2.55,7.05,13.2,.058,.13,0x1d1d27);
+  const levels=max(1,round((h-5)/3.55)),floorH=(h-5)/levels;
+  const sill=wood?0x5c3022:0x344550;
+  for(let j=0;j<levels;j++){
+   const y=5.21+j*floorH;
+   part(0,y+.104,7.118,13.57,.18,.45,sill);
+   if(j%3===0)part(0,y-.16,7.056,13.44,.29,.16,0x111b21)
+  }
+  for(let x of [-6.54,-2.18,2.18,6.54]){
+   part(x,5.12+(h-5)*.5,7.034,.18,h-5,.23,sill);
+   if(!wood)part(x+.071,5.12+(h-5)*.5,7.167,.045,h-5,.085,0x50616a)
+  }
   part(-6.76,3.25,7.19,.14,6.2,.13,0x604d41);
   if(wood){
    part(0,5.11,7.21,14,.21,.72,0x2c1615);
@@ -101,7 +118,7 @@ function streetFront(o){
    for(let i=-10;i<=10;i++)part(i*.655,5.49,7.48,.055,.82,.055,0x5a281e)
   }else{
    part(6.71,h/2,7.11,.34,h,.39,0x243541);
-   for(let j=7.1;j<h-2;j+=6.35){
+   for(let j=5.09;j<h-2;j+=2*floorH){
     part(0,j,7.041,13.89,.09,.18,0x495058);
     part(-4.97,j+.56,7.23,1.59,1.02,.5,0x47515a);
     part(-4.97,j+.6,7.51,1.3,.73,.12,0x13202c)
@@ -264,3 +281,66 @@ function streetLight(){
  }
  batch=movable
 }
+
+// Utility details live in the same immutable, per-owner ranges as the facades.
+// They disappear on the first frame after impact, including in the wet pass.
+function streetFixture(o){
+ const {p,ang=0,sector}=o;
+ const at=(x,y,z)=>add(p,rotate(V(x,y,z),ang));
+ const piece=(x,y,z,w,h,d,c)=>box(at(x,y,z),w,h,d,c,ang);
+ const steel=0x51616b,caseColor=0x1c2831;
+ zone=-1;
+ if(o.type==='cell'){
+  const rings=[[-.63,.356],[-.595,.464],[-.478,.464],[-.467,.431],[-.38,.431],[-.363,.457],[.37,.457],[.384,.434],[.46,.434],[.478,.46],[.535,.46],[.651,.303],[.656,.0]];
+  const colors=[steel,caseColor,steel,0xff7421,0x932615,0xd32021,0x932615,0xff7421,steel,caseColor,0x8f2215,steel];
+  for(let i=0;i<12;i++){
+   const point=(k,j)=>{
+    const [y,r]=rings[j],a=(k+.5)*TAU/12;
+    return at(r*cos(a),y,r*sin(a))
+   };
+   for(let j=0;j<colors.length;j++){
+    const c=colors[j],light=.82+.19*cos(i*TAU/12);
+    quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),material(c,light),c===0xff7421?0:-2)
+   }
+  }
+  for(let s of [-1,1]){
+   piece(s*.163,.671,0,.113,.101,.172,s===1?hot:caseColor);
+   const i=V(.165*s),u=V(0,.183);
+   panel(at(0,.026,.451*s),i,u,0xf5eabd,1,14);
+   panel(at(.451*s,.026,0),V(0,0,.165*s),u,0xf5eabd,1,14)
+  }
+ }else if(o.type==='hub'){
+  piece(0,0,0,1.485,2.18,1.485,caseColor);
+  for(let s of [-1,1]){
+   piece(0,s*.927,0,1.625,.147,1.625,0xe17919);
+   piece(0,s*1.063,0,1.667,.064,1.667,steel);
+   for(let j of [-1,1])piece(s*.706,0,j*.706,.198,1.91,.198,steel);
+   pipe(at(s*.426,1.252,0),.093,.311,0x63818b,7);
+   for(let j=0;j<3;j++)pipe(at(s*.426,1.15+.109*j,0),.158,.041,0x849eaa,7)
+  }
+  for(let j=0;j<4;j++){
+   const angle=j*PI/2;
+   const loc=(x,y,z)=>add(p,rotate(V(x,y,z),angle));
+   zone=sector;
+   panel(loc(0,.036,.793),rotate(V(.604),angle),V(0,.665),0xffffff,1,14);
+   zone=-1;
+   for(let h of [-.82,-.752,.79])panel(loc(0,h,.751),rotate(V(.511),angle),V(0,.019),steel,-2)
+  }
+ }else if(o.type==='signal'){
+  piece(0,0,0,.58,1.433,.51,0x141823);
+  for(let s of [-1,1])piece(s*.296,0,0,.048,1.422,.511,0xcd7b21);
+  for(let y of [-.46,0,.46]){
+   panel(at(0,y,.276),rotate(V(.219),ang),V(0,.214),0x111621,-1);
+   for(let i=0;i<8;i++){
+    const pt=(k,z)=>at(.221*cos(PI*k/8),y+.218*sin(PI*k/8),z);
+    quad(pt(i,.256),pt(i+1,.256),pt(i+1,.493),pt(i,.493),0x263138,-2)
+   }
+  }
+ }else{
+  piece(0,.061,0,.643,.17,1.59,caseColor);
+  for(let s of [-1,1])piece(s*.281,-.054,0,.053,.122,1.52,steel);
+  zone=sector;piece(0,-.076,0,.494,.084,1.515,stage===1?0xffad65:0xbfefff)
+ }
+ zone=-1
+}
+

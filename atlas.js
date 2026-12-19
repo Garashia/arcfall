@@ -1,5 +1,5 @@
 'use strict';
-// The entire texture set uses a single GPU atlas. One tile is a 14 m facade section.
+// Signs and background buildings share this atlas. One tile is a 14 m facade section.
 function buildAtlas(){
  const sheet=document.createElement('canvas');sheet.width=sheet.height=2048;
  const g=sheet.getContext('2d'),m=districts[stage];
