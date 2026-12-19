@@ -87,7 +87,7 @@ function splitWire(w,i){
   w.ends.push(nodes)
  }
  w.cut=time;w.nextArc=0;hub.dead=true;dirty=true;
- sparks(hit,51,true);zap(1);shortCircuit(w,hit);
+ sparks(hit,51,true);zap(1);shortCircuit(w,hit);stageEvent(w);
  for(let j=0;j<4;j++){
   const tip=add(hit,rotate(V(rnd(1.8,3.33),rnd(-2.3,.6),0),j*PI/2));
   bolts.push({p:hit,end:tip,life:rnd(.08,.17)})
@@ -102,6 +102,7 @@ function hurt(t,p,i,dir,cause='shot'){
  if(!t||t.dead){
   sparks(p,15);tone(760,48,.22,.09,'noise');dust(p,.42);return
  }
+ if(t.type==='special'){breakTarget(t,true);return}
  const type=t.type,isWire=type==='wire'||type==='hub',direct=cause==='shot';
  const v=dir||sub(p,cam);
  if(direct)response(p,isWire?1.18:type==='tower'?1.35:1,isWire?'arc':type==='ad'?'glass':'fire',true);
@@ -160,6 +161,10 @@ function collision(p,v){
    const u=clamp(dot(sub(pt,p),v)/dot(v,v));
    if(u<best&&len(sub(add(p,mul(v,u)),pt))<.75){target=w;best=u;index=i}
   }
+ }
+ for(let t of targets){
+  if(!t.active||t.dead)continue;
+  let u=intersects(p,v,t,.34);if(u>=0&&u<best){target=t;best=u}
  }
  if(best<=1)return {p:add(p,mul(v,best)),t:target,index}
 }
@@ -222,7 +227,7 @@ function updateAction(dt){
   }
   if(w.nextArc<=time)w.nextArc=time+(active?rnd(.084,.23):rnd(.51,1.41))
  }
- updateWrecks(dt);
+ updateWrecks(dt);tickDistrict(dt);
  waves=waves.filter(w=>time-w.start<.39);
  for(let a of bolts)a.life-=dt;bolts=bolts.filter(a=>a.life>0);
  const birth=[];

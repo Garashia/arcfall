@@ -42,9 +42,9 @@ function lightRing(x,y,r,c,w){
  pen.strokeStyle=c;pen.lineWidth=w;pen.beginPath();pen.arc(x,y,r,0,TAU);pen.stroke()
 }
 function rig(){
- const g=pen,scale=min(H*.00113,W*.00216),cx=W/2;
+ const g=pen,scale=min(H*.001025,W*.00198),cx=W/2;
  const z=drag?.amount||0,snap=max(charged,0)/.3,kick=sin(snap*PI*3)*snap;
- const cy=H*(portrait?.687:.671)+scale*(kick*19+z*18+sin(time*1.6)*1.7);
+ const cy=H*(portrait?.711:.693)+scale*(kick*19+z*18+sin(time*1.6)*1.7);
  const px=drag?clamp(drag.dx/scale*.69,-186,186):0,py=drag?z*min(.233*H/scale,251):49+kick*47;
  g.save();g.translate(cx,cy);g.scale(scale,scale);g.lineJoin='round';g.lineCap='round';
  const edge='#070a17',silver='#98b3c5',cyan='#44faff',amber='#ffa423';
@@ -127,7 +127,7 @@ function preview(){
  disc(x,y,3,c);
  if(active){
   const t=hit.t;
-  const info={wire:'⚡ 電線',hub:'⚡ 変圧器',tower:'ビル  '+t.hp+'/3',ad:'看板',car:'車両',signal:'信号',cell:'蓄電セル',lamp:'街灯'}[t.type];
+  const info=t.label||{wire:'⚡ 電線',hub:'⚡ 変圧器',tower:'ビル  '+t.hp+'/3',ad:'看板',car:'車両',signal:'信号',cell:'蓄電セル',lamp:'街灯'}[t.type];
   pen.font='bold 13px sans-serif';pen.textAlign='center';pen.fillStyle='#080c20ed';
   let tx=clamp(x,48,W-48),ty=clamp(y-radius-37,8,H-38);
   pen.fillRect(tx-45,ty,90,24);pen.fillStyle=c;pen.fillText(info,tx,ty+17)
@@ -135,11 +135,11 @@ function preview(){
  pen.restore()
 }
 function overlay(yaw){
- const g=pen;g.clearRect(0,0,W,H);
- g.fillStyle=armGradient(0,0,0,H*.26,'#04071dd9','#0307254d','#03072500');g.fillRect(0,0,W,H*.26);
+ const g=pen;g.clearRect(0,0,W,H);weather();
+ g.fillStyle=armGradient(0,0,0,H*.26,'#040a11d9','#0307254d','#03072500');g.fillRect(0,0,W,H*.26);
  g.fillStyle=armGradient(0,H,0,H*.28,'#050a1bae','#050a1b00');g.fillRect(0,H*.72,W,H*.28);
  if(shock>0&&!calm){g.fillStyle='rgba(255,213,169,'+shock+')';g.fillRect(0,0,W,H)}
- g.save();g.textAlign='center';g.font='italic 900 '+clamp(H*.035,17,32)+'px Arial';g.shadowColor='#100926';g.shadowBlur=5;
+ g.save();g.textAlign='center';g.font='italic 900 '+clamp(H*(portrait?.024:.035),17,32)+'px Arial';g.shadowColor='#100926';g.shadowBlur=5;
  const labels=[],row=clamp(H*.035,17,32)*1.17;
  for(let j=markers.length-1;j>=0;j--){
   const m=markers[j],p=screenPos(m.p);
@@ -177,5 +177,5 @@ function overlay(yaw){
   $('combo').style.setProperty('--leftover',clamp(streakTTL/2.6));
   $('combo').style.transform='scale('+(calm?1:1+.09*clamp((streakTTL-2.46)/.14))+')'
  }
- $('prompt').hidden=!!drag||pulls>0;$('looktip').hidden=looked||!!drag||pulls>0
+ $('prompt').hidden=!!drag||pulls>0;$('looktip').hidden=looked||!!drag||pulls>0||time>6.8
 }

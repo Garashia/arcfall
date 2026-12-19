@@ -25,13 +25,14 @@ function pause(){
 function resume(){
  $('pause').close();paused=false;soundOn()
 }
-function reset(){
+function reset(play=true){
+ clearEvent();
  clearInput();clearWrecks();comboCount=lockUntil=0;distance=13.6;forward();looked=false;
  waves=[];particles=[];events=[];shots=[];bolts=[];markers=[];fallen=[];
  for(let t of objects){t.dead=false;if(t.type==='tower')t.hp=3;if(t.type==='car')t.dist=t.initial}
  for(let w of lines)w.ends=[];
  power.fill(1);dirty=true;pulls=streak=score=streakTTL=toast=shock=shake=slow=charged=time=0;flashPoint[3]=0;
- traffic(0);resume()
+ traffic(0);if(play)resume()
 }
 $('motion').checked=calm;$('motion').onchange=()=>calm=$('motion').checked;
 $('pause').oncancel=e=>{e.preventDefault();resume()};
@@ -54,6 +55,7 @@ for(let [id,s] of [['forward',1],['backward',-1]]){
 }
 window.addEventListener('keydown',e=>{
  if(paused||e.repeat)return;
+ if(e.code==='KeyM'){showSelector();return}
  if(e.code==='Escape'||e.code==='KeyP'){pause();e.preventDefault();return}
  if(e.code==='KeyR'){forward();return}
  if(['KeyW','KeyS','ArrowUp','ArrowDown'].includes(e.code)){
@@ -124,8 +126,25 @@ function frame(ts){
   const rail=track(distance),r=calm?0:shake*(drag?.24:1);
   cam=add(rail.p,V(rnd(-r,r),rnd(-r,r)+(calm?0:sin(distance*1.7)*abs(velocity)*.002),rnd(-r,r)));
   axes(rail.yaw+angle+rnd(-r,r)*.15,tilt+rnd(-r,r)*.22);
-  architecture();drawStreet();effects();render();overlay(rail.yaw+angle)
+  architecture();drawStreet();streetLight();renderDistrict();effects();render();overlay(rail.yaw+angle)
  }
  requestAnimationFrame(frame)
 }
-resize();layout();generating=false;frame(performance.now())
+resize();initSelector();constructDistrict();frame(performance.now())
+
+// Handle touch release directly: some mobile browsers suppress the next synthesized
+// click after a drag. Leave scroll gestures, keyboard and mouse activation intact.
+for(const el of document.querySelectorAll('button:not(#forward):not(#backward)')){
+ let start=null;
+ el.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='touch')start={id:e.pointerId,x:e.clientX,y:e.clientY}
+ });
+ el.addEventListener('pointercancel',()=>start=null);
+ el.addEventListener('pointerup',e=>{
+  if(!start||start.id!==e.pointerId)return;
+  const tap=hypot(e.clientX-start.x,e.clientY-start.y)<16;
+  start=null;
+  if(tap)el.click()
+ });
+ el.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault()},{passive:false})
+}

@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#090e21">
-<meta name="description" content="サイバーシティをパチンコで壊す、自由に遊べる3Dアーケードゲーム。8区画の街を停電させよう。">
-<title>ARC//FALL ｜ ネオン街破壊パチンコ ｜ 連鎖崩壊</title>
+<meta name="description" content="東京と京都が交わる近未来を舞台にした3D破壊パチンコ。4つの街を巡り、電線を切って街ごとの仕掛けを発動させよう。">
+<title>ARC//FALL ｜ ネオン街破壊パチンコ ｜ 四都夜行</title>
 <link rel="icon" href="arc.svg">
-<link rel="stylesheet" href="style.css?v=110">
+<link rel="stylesheet" href="style.css?v=120">
 </head>
 <body>
 <main id="game">
@@ -24,6 +24,7 @@
   <button id="menu" aria-label="一時停止と操作方法"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
  </div>
 </header>
+<button id="choose" aria-label="ステージ選択"><svg viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg><span id="stageName"></span><svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button>
 <div id="walk">
  <button id="forward" aria-label="前進"><svg viewBox="0 0 36 23"><path d="m5 19 13-13 13 13" stroke-width="4"/></svg><span>前進</span></button>
  <button id="backward" aria-label="後退"><span>後退</span><svg viewBox="0 0 36 23"><path d="m5 4 13 13 13-13" stroke-width="4"/></svg></button>
@@ -39,7 +40,7 @@
 </main>
 <dialog id="pause">
  <div class="sheet">
- <b class="logo">ARC<i>//</i>FALL</b>　v1.1 連鎖崩壊
+ <b class="logo">ARC<i>//</i>FALL</b>　v1.2 四都夜行
  <h1>街の灯りを、撃ち落とせ。</h1>
  <p>金色の電線か <em>⚡</em> の変圧器を狙って、全8区画を停電させよう。車の端を狙うと車体が回転。飛んだ車や看板の破片で次の標的を壊すとボーナス！ ビル本体は3発で崩壊。</p>
  <dl>
@@ -49,9 +50,18 @@
  </dl>
  <label><input type="checkbox" id="motion">画面の揺れと閃光を抑える</label>
  <button id="resume">ゲームに戻る</button>
+ <button id="change">ステージ選択</button>
  <button id="reset">街をリセット</button>
  </div>
 </dialog>
+<dialog id="selector" aria-labelledby="selTitle">
+ <div class="selectSheet">
+  <div class="selHead"><div><small>ARC//FALL　 /　 四都夜行</small><h1 id="selTitle">ステージ選択</h1></div>
+  <button id="leave" aria-label="閉じる"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
+  <div id="stageGrid"></div>
+  <p>電線を切ると、街ごとの仕掛けが動き出す。<br>ページを開いている間は街を切り替えても続きから遊べます。</p>
+ </div>
+</dialog>
 <div id="fail" hidden>WebGL 2 が使えるブラウザで開いてください。</div>
-<script src="renderer.js?v=110"></script><script src="atlas.js?v=110"></script><script src="city.js?v=110"></script><script src="action.js?v=110"></script><script src="wreckage.js?v=110"></script><script src="hud.js?v=110"></script><script src="main.js?v=110"></script>
+<script src="renderer.js?v=120"></script><script src="streets.js?v=120"></script><script src="atlas.js?v=120"></script><script src="city.js?v=120"></script><script src="action.js?v=120"></script><script src="wreckage.js?v=120"></script><script src="hud.js?v=120"></script><script src="encounters.js?v=120"></script><script src="journey.js?v=120"></script><script src="main.js?v=120"></script>
 </body></html>

@@ -30,19 +30,31 @@ function program(v,f){
 const screenVert=`out vec2 uv;
 void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,1.,1.);}`;
 const common=`uniform vec3 eye,R,U,L;uniform vec2 scale;
-uniform float mirror,clock;uniform vec4 flare;`;
-const sky=program(screenVert,common+`in vec2 uv;out vec4 outColor;
+uniform float mirror,clock;uniform int district;uniform vec3 fogTint;uniform vec4 flare;`;
+const sky=program(screenVert,common+`uniform sampler2D turbulence;in vec2 uv;out vec4 outColor;
 void main(){
  vec2 q=(uv*2.-1.)/scale;
  vec3 ray=normalize(L+q.x*R+q.y*U);ray.y*=mirror;
  float t=max(0.,ray.y);
- vec3 dusk=mix(vec3(.98,.29,.47),vec3(.39,.18,.68),smoothstep(0.,.34,t));
- dusk=mix(dusk,vec3(.024,.039,.19),smoothstep(.22,.88,t));
- float moon=length(ray-normalize(vec3(-.012,.465,-1.)));
- dusk+=vec3(.47,.22,.36)*exp(-6.*moon);
- dusk=mix(dusk,vec3(1.,.90,.76),1.-smoothstep(.072,.074,moon));
- vec2 cell=floor(ray.xz*370.);float star=fract(sin(dot(cell,vec2(37.27,78.11)))*1353.13);
- dusk+=step(.997,star)*t*.54;
+ vec2 p=ray.xz/(t+.18)*.14;
+ float cloud=texture(turbulence,p+clock*.0019).r*.62+texture(turbulence,p*3.8-clock*.0026).r*.27+texture(turbulence,p*10.).r*.11;
+ vec3 top=district==0?vec3(.009,.04,.075):district==1?vec3(.068,.035,.097):district==2?vec3(.017,.058,.096):vec3(.096,.16,.27);
+ vec3 dusk=mix(fogTint,top,smoothstep(-.2,.71,t+cloud*.24-.08));
+ float moon=length(ray-normalize(vec3(.019,district==3?.54:.36,-1.)));
+ float size=district==3?.153:.044;
+ vec3 warmth=district==0?vec3(.23,.62,.8):district==2?vec3(.14,.76,.72):vec3(1.,.49,.27);
+ dusk+=warmth*exp(-5.*moon)*(.82-cloud*.64);
+ dusk+=vec3(.08,.095,.11)*(cloud-.54);
+ if(district==1||district==3){
+  float disc=1.-smoothstep(size-.002,size,moon);
+  vec3 color=district==3?vec3(.94,.76,.69):vec3(1.,.77,.43);
+  dusk=mix(dusk,color,disc*(1.-smoothstep(.37,.94,cloud)));
+  if(district==3){
+   float shadow=length(ray-normalize(vec3(-.009,.582,-1.)));
+   dusk=mix(dusk,vec3(.089,.119,.195),.94*(1.-smoothstep(.143,.146,shadow)));
+   dusk+=.17*vec3(1.,.64,.52)*exp(-160.*abs(moon-size));
+  }
+ }
  outColor=vec4(dusk,1.);
 }`);
 const world=program(common+`
@@ -64,13 +76,40 @@ void main(){
  if(mode>0.5&&mode<2.5)c*=texture(atlas,uv).rgb;
  if(mode>2.5&&mode<3.5){
    vec2 p=gl_FragCoord.xy/res;
-   float grit=hash(floor(wp.xz*vec2(7.,60.)));
-   float textureAmt=sin(wp.z*1.8+wp.x*.8+sin(wp.x*4.))*.35+.6;
-   vec2 bend=vec2((grit-.5)*.012,(grit-.5)*.043*textureAmt);
+   vec2 ground=wp.xz;
+   float grain=hash(floor(ground*vec2(17.,119.)));
+   float pool=texture(turbulence,ground*.053).r;
+   float bump=texture(turbulence,ground*vec2(.33,2.71)).r-.5;
+   vec2 bend=vec2((grain-.5)*.003+bump*.011,(grain-.5)*.032+bump*.05)*(1.25-pool*.88);
    vec3 refl=texture(reflection,p+bend).rgb;
-   c=c*(.76+.28*grit)+refl*(.27+.4*textureAmt)*(.78+grit*.28)+vec3(.014,.018,.02)*grit;
+   float wet=.23+.56*smoothstep(.25,.8,pool);
+   float stone=texture(turbulence,ground*.71).r;
+   c=vec3(.029,.039,.051)+stone*.033+refl*wet*(.85+grain*.22);
+   if(district==3)c+=vec3(.16,.21,.26)*smoothstep(.39,.71,pool-.12*grain);
+   if(district==2&&abs(wp.x)>55.1&&abs(wp.z)<40.92&&abs(wp.z)>7.1){
+    vec2 waves=vec2(sin(wp.x*2.+clock),cos(wp.z*2.+clock*.8))*.013+vec2(0.,bump*.053);
+    c=vec3(.016,.066,.08)+texture(reflection,p+waves+bend).rgb*.82;
+   }
  }
- if(mode>3.5){
+ if(mode<.5&&max(c.r,max(c.g,c.b))<.9){
+  vec2 grainUV=vec2(wp.x+wp.z,wp.y+wp.z*.2);
+  c*=.86+.2*texture(turbulence,grainUV*.28).r+.076*hash(floor(grainUV*34.));
+  c+=fogTint*.033;
+ }
+ if(mode>.5&&mode<1.5){
+  // Alternating backlit rooms, ink, dust and the reflected skylight on glass.
+  c*=.941+.1*hash(floor(gl_FragCoord.xy));
+  c+=fogTint*.061*clamp(wp.y*.052,0.,1.);
+ }
+ if(mode>7.5){
+  float cloud=texture(turbulence,wp.xy*.21+wp.z*.05-vec2(.025,.093)*clock).r;
+  float x=2.*uv.x-1.;
+  if(mode<8.25){
+   alpha=pow(max(0.,1.-x*x),2.)*(.25-.18*uv.y)*(.53+.7*cloud);
+  }else{
+   alpha=clamp(1.-length(uv*2.-1.),0.,1.)*smoothstep(.23,.77,cloud)*.78;
+  }
+ }else if(mode>3.5){
    float r=length(uv*2.-1.);if(r>1.)discard;
    if(mode<4.5){alpha=pow(1.-r,2.4);}
    else {
@@ -98,8 +137,12 @@ void main(){
    float d=distance(wp,flare.xyz);
    c+=vec3(1.,.34,.061)*flare.w/(1.+d*d*.115);
  }
- float fog=1.-exp(-.000064*depth*depth);
- if(mode<3.5)c=mix(c,vec3(.24,.167,.457)+vec3(.19,.075,.05)*max(0.,1.-wp.y*.02),min(.94,fog));
+ float fog=1.-exp(-(.000079*depth*depth+.0028*max(depth-6.,0.))*(district==2?1.08:1.0));
+ if(mode<3.5){
+  float low=clamp(1.-wp.y*.032,0.,1.);
+  vec3 air=mix(fogTint*.41,fogTint,low);
+  c=mix(c,air,min(.963,fog));
+ }
  if(mode>3.5)alpha*=1.-fog*.83;
  outColor=vec4(c,alpha);
 }`);
@@ -121,8 +164,11 @@ void main(){
   float w=1.-smoothstep(.0,.037,abs(dist-impactRing.z));
   q+=dv/max(.05,dist)*impactRing.w*w*w;
  }
- vec3 c=texture(src,q).rgb+texture(bloom,q).rgb*.88;
- c*=1.075-.43*dot(uv-.5,uv-.5);
+ vec3 c=texture(src,q).rgb+texture(bloom,q).rgb*.67;
+ c*=1.076-.56*dot(uv-.5,uv-.5);
+ c=pow(max(vec3(0.),c),vec3(1.06,1.035,1.015));
+ c=mix(c,vec3(dot(c,vec3(.26,.66,.08))),.104);
+ c+=.019*(fract(52.937*fract(dot(gl_FragCoord.xy,vec2(.0876,.0137))))-.5);
  outColor=vec4(c,1.);
 }`);
 function tex(){
@@ -187,6 +233,9 @@ function bind(p,n,t,k){
 }
 function view(p,mirror){
  gl.useProgram(p);
+ gl.uniform1i(loc(p,'district'),stage);
+ gl.uniform3fv(loc(p,'fogTint'),districts[stage].haze);
+ gl.uniform1f(loc(p,'clock'),time);
  for(const [k,v] of [['eye',cam],['R',right],['U',vertical],['L',look]])gl.uniform3fv(loc(p,k),v);
  gl.uniform2f(loc(p,'scale'),1/(aspect*FOV),1/FOV);
  gl.uniform1f(loc(p,'mirror'),mirror);gl.uniform4fv(loc(p,'flare'),flashPoint)
@@ -194,13 +243,20 @@ function view(p,mirror){
 class Batch{
  constructor(){this.buffer=gl.createBuffer();this.data=[];this.count=0}
  send(stream=false){this.count=this.data.length/10;gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(this.data),stream?gl.STREAM_DRAW:gl.STATIC_DRAW);this.data.length=0}
- draw(){
+ draw(ranges=null){
   if(!this.count)return;
   gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
   for(let i=0;i<4;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,i<2?3:2,gl.FLOAT,false,40,[0,12,24,32][i])}
-  gl.drawArrays(gl.TRIANGLES,0,this.count)
+  if(!ranges){gl.drawArrays(gl.TRIANGLES,0,this.count);return}
+  for(let part of ranges){
+   const o=objects[part.owner];if(o.dead)continue;
+   const p=sub(o.p,cam),x=abs(dot(right,p)),z=dot(look,p);
+   if(z<-15-o.h*.5||x>max(0,z+o.h*.5+12)*aspect*FOV+13)continue;
+   gl.drawArrays(gl.TRIANGLES,part.start,part.count)
+  }
  }
 }
+const fronts=new Batch(),facadeRanges=[];
 const fixed=new Batch(),buildings=new Batch(),movable=new Batch(),gas=new Batch(),sparkles=new Batch(),pavement=new Batch();
 let batch=fixed,zone=-1;
 function quad(a,b,c,d,color,mode=0,tile=0,crop=null){
@@ -232,13 +288,13 @@ function puff(pos,r,c,type=4){panel(pos,mul(right,r),mul(vertical,r),c,type)}
 function useTarget(a){gl.bindFramebuffer(gl.FRAMEBUFFER,a?.f||null);gl.viewport(0,0,a?.w||base.w,a?.h||base.h)}
 function scenePass(obj,side){
  useTarget(obj);gl.disable(gl.BLEND);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
- gl.disable(gl.DEPTH_TEST);view(sky,side);gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.disable(gl.DEPTH_TEST);view(sky,side);bind(sky,2,turbulentTexture,'turbulence');gl.drawArrays(gl.TRIANGLES,0,3);
  gl.enable(gl.DEPTH_TEST);view(world,side);bind(world,0,atlasTexture,'atlas');
  bind(world,1,side>0?wet.t:atlasTexture,'reflection');
  bind(world,2,turbulentTexture,'turbulence');gl.uniform1f(loc(world,'clock'),time);
  gl.uniform2f(loc(world,'res'),base.w,base.h);gl.uniform1fv(loc(world,'sectors[0]'),power);
  if(side>0)pavement.draw();
- fixed.draw();buildings.draw();movable.draw();
+ fixed.draw();buildings.draw();fronts.draw(facadeRanges);movable.draw();
  gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gas.draw();
  gl.blendFunc(gl.SRC_ALPHA,gl.ONE);sparkles.draw();
 }
