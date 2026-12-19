@@ -24,6 +24,7 @@ function enterDistrict(id){
    wrecks,burns,fissures,overloads,ripples,impact,hitStopUntil,special,targets,tracers}=previous.state);
   saves.delete(id)
  }else reset(false);
+ if(toast<=0)lastMsg='';
  dirty=true;updateTitle();exitSelector();
  try{const url=new URL(location.href);url.searchParams.set('stage',stage+1);history.replaceState(null,'',url)}catch{}
  tone(293,587,.41,.065,'triangle');tone(880,880,.32,.035,'sine',.073)

@@ -26,7 +26,7 @@ function resume(){
  $('pause').close();paused=false;soundOn()
 }
 function reset(play=true){
- clearEvent();
+ clearEvent();lastMsg='';
  clearInput();clearWrecks();comboCount=lockUntil=0;distance=13.6;forward();looked=false;
  waves=[];particles=[];events=[];shots=[];bolts=[];markers=[];fallen=[];
  for(let t of objects){t.dead=false;if(t.type==='tower')t.hp=3;if(t.type==='car')t.dist=t.initial}
