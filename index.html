@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#090e21">
+<meta name="description" content="サイバーシティをパチンコで壊す、自由に遊べる3Dアーケードゲーム。8区画の街を停電させよう。">
+<title>ARC//FALL ｜ ネオン街破壊パチンコ</title>
+<link rel="icon" href="arc.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="game">
+<canvas id="city" aria-hidden="true"></canvas>
+<canvas id="front" aria-label="上半分をドラッグで視点操作。下半分から下に引いて離すと発射"></canvas>
+<header>
+ <div class="brand"><b>ARC<i>//</i>FALL</b><div class="score"><span>SCORE</span> <strong id="points">000000</strong></div></div>
+ <div class="district">
+  <div><svg viewBox="0 0 24 24"><path d="M13 1 4 14h7l-1 9 10-14h-7z" fill="currentColor" stroke="none"/></svg>停電区画 <b id="total">0 / 8</b></div>
+  <div id="sectors" aria-hidden="true"></div>
+ </div>
+ <div class="controls">
+  <button id="sound" aria-label="音を切る"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path id="wave" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>
+  <button id="menu" aria-label="一時停止と操作方法"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
+ </div>
+</header>
+<div id="walk">
+ <button id="forward" aria-label="前進"><svg viewBox="0 0 36 23"><path d="m5 19 13-13 13 13" stroke-width="4"/></svg><span>前進</span></button>
+ <button id="backward" aria-label="後退"><span>後退</span><svg viewBox="0 0 36 23"><path d="m5 4 13 13 13-13" stroke-width="4"/></svg></button>
+</div>
+<div id="nav">
+ <button id="center" aria-label="視点を正面に戻す"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="1"/></svg><span>正面</span></button>
+ <canvas id="map" width="240" height="240" aria-label="2×2街区の周回マップ"></canvas>
+</div>
+<div id="prompt">下に引いて、離す <span>↓</span></div>
+<div id="looktip">上半分をドラッグで見回す</div>
+<div id="toast" role="status"></div>
+<div id="combo"></div>
+</main>
+<dialog id="pause">
+ <div class="sheet">
+ <b class="logo">ARC<i>//</i>FALL</b>
+ <h1>街の灯りを、撃ち落とせ。</h1>
+ <p>金色の電線か <em>⚡</em> の変圧器を狙って、全8区画を停電させよう。看板・信号・車も破壊可能。ビル本体は3発で崩壊！</p>
+ <dl>
+ <dt>移動</dt><dd>前進・後退を長押し。W / S、↑ / ↓ でも周回</dd>
+ <dt>視点</dt><dd>上半分をドラッグ。正面ボタンか R で戻す</dd>
+ <dt>発射</dt><dd>下半分で下に引いて離す。左右に引くと反対に飛ぶ。元に戻せばキャンセル</dd>
+ </dl>
+ <label><input type="checkbox" id="motion">画面の揺れと閃光を抑える</label>
+ <button id="resume">ゲームに戻る</button>
+ <button id="reset">街をリセット</button>
+ </div>
+</dialog>
+<div id="fail" hidden>WebGL 2 が使えるブラウザで開いてください。</div>
+<script src="renderer.js"></script><script src="atlas.js"></script><script src="city.js"></script><script src="action.js"></script><script src="hud.js"></script><script src="main.js"></script>
+</body></html>

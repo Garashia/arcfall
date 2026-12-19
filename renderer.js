@@ -1,0 +1,205 @@
+'use strict';
+// ARC//FALL. World distances in metres, y up. Two offscreen passes for wet roads and neon glow.
+const $=s=>document.getElementById(s), {sin,cos,atan2,abs,PI,sqrt,min,max,floor,round,hypot}=Math, TAU=PI*2;
+let worldSeed=127125;const randomLevel=()=>((worldSeed=worldSeed*16807%2147483647)/2147483647);let generating=true;const clamp=(x,a=0,b=1)=>min(b,max(a,x)),rnd=(a=0,b=1)=>a+(generating?randomLevel():Math.random())*(b-a),pick=a=>a[floor(rnd(0,a.length))];
+const V=(x=0,y=0,z=0)=>[x,y,z],add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],len=a=>sqrt(dot(a,a)),norm=a=>mul(a,1/(len(a)||1)),mix=(a,b,s)=>add(a,mul(sub(b,a),s)),up=V(0,1,0);
+function rotate(v,a){return V(v[0]*cos(a)-v[2]*sin(a),v[1],v[0]*sin(a)+v[2]*cos(a))}
+const canvas=$('city'),front=$('front'),pen=front.getContext('2d');
+const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,powerPreference:'high-performance'});
+if(!gl){$('fail').hidden=false;throw Error('WebGL 2 required')}
+const colCache=new Map();
+function rgb(c){if(typeof c!=='number')return c;if(!colCache.has(c))colCache.set(c,[(c>>16)/255,((c>>8)&255)/255,(c&255)/255]);return colCache.get(c)}
+let W,H,shortSide,DPR,FOV,aspect,flat,portrait,cam=V(),look=V(),right=V(),vertical=V(),time=0;
+let power=Array(8).fill(1),flashPoint=[0,0,0,0];
+function axes(yaw,pitch){
+ right=V(cos(yaw),0,sin(yaw));vertical=V(-sin(yaw)*sin(pitch),cos(pitch),cos(yaw)*sin(pitch));look=V(sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch))
+}
+function screenPos(p){
+ const d=sub(p,cam),z=dot(d,look);if(z<.1)return null;
+ const k=H/(2*FOV*z);return [W/2+k*dot(d,right),H/2-k*dot(d,vertical),k]
+}
+function screenRay(x,y){return norm(add(look,add(mul(right,(2*x-W)/H*FOV),mul(vertical,(1-2*y/H)*FOV))))}
+function program(v,f){
+ const p=gl.createProgram();
+ for(const [t,src] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){
+  const s=gl.createShader(t);gl.shaderSource(s,'#version 300 es\nprecision highp float;\n'+src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(p,s)
+ }
+ gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p
+}
+const screenVert=`out vec2 uv;
+void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,1.,1.);}`;
+const common=`uniform vec3 eye,R,U,L;uniform vec2 scale;
+uniform float mirror,clock;uniform vec4 flare;`;
+const sky=program(screenVert,common+`in vec2 uv;out vec4 outColor;
+void main(){
+ vec2 q=(uv*2.-1.)/scale;
+ vec3 ray=normalize(L+q.x*R+q.y*U);ray.y*=mirror;
+ float t=max(0.,ray.y);
+ vec3 dusk=mix(vec3(.98,.29,.47),vec3(.39,.18,.68),smoothstep(0.,.34,t));
+ dusk=mix(dusk,vec3(.024,.039,.19),smoothstep(.22,.88,t));
+ float moon=length(ray-normalize(vec3(-.012,.465,-1.)));
+ dusk+=vec3(.47,.22,.36)*exp(-6.*moon);
+ dusk=mix(dusk,vec3(1.,.90,.76),1.-smoothstep(.072,.074,moon));
+ vec2 cell=floor(ray.xz*370.);float star=fract(sin(dot(cell,vec2(37.27,78.11)))*1353.13);
+ dusk+=step(.997,star)*t*.54;
+ outColor=vec4(dusk,1.);
+}`);
+const world=program(common+`
+layout(location=0) in vec3 pos;layout(location=1) in vec3 color;layout(location=2) in vec2 st;layout(location=3) in vec2 info;
+out vec2 uv;out vec3 tint;out vec3 wp;out float depth;out float live;flat out float mode;
+uniform float sectors[8];
+void main(){
+ mode=info.x;live=info.y<0.?1.:sectors[int(clamp(info.y,0.,7.))];
+ wp=pos;tint=color;uv=st;
+ vec3 d=vec3(pos.x,pos.y*mirror,pos.z)-eye;
+ depth=dot(d,L);
+ gl_Position=vec4(vec2(dot(d,R),dot(d,U))*scale,1.0018*depth-.51,depth);
+}`,common+`
+in vec2 uv;in vec3 tint;in vec3 wp;in float depth;in float live;flat in float mode;
+uniform sampler2D atlas,reflection;uniform vec2 res;out vec4 outColor;
+float hash(vec2 a){return fract(51.883*fract(dot(a,vec2(.06711056,.00583715))));}
+void main(){
+ vec3 c=tint;float alpha=1.;
+ if(mode>0.5&&mode<2.5)c*=texture(atlas,uv).rgb;
+ if(mode>2.5&&mode<3.5){
+   vec2 p=gl_FragCoord.xy/res;
+   float grit=hash(floor(wp.xz*vec2(7.,60.)));
+   float textureAmt=sin(wp.z*1.8+wp.x*.8+sin(wp.x*4.))*.35+.6;
+   vec2 bend=vec2((grit-.5)*.012,(grit-.5)*.043*textureAmt);
+   vec3 refl=texture(reflection,p+bend).rgb;
+   c=c*(.76+.28*grit)+refl*(.27+.4*textureAmt)*(.78+grit*.28)+vec3(.014,.018,.02)*grit;
+ }
+ if(mode>3.5){
+   float r=length(uv*2.-1.);if(r>1.)discard;
+   if(mode<4.5){alpha=pow(1.-r,2.4);}
+   else if(mode<5.5){alpha=(1.-smoothstep(.52,1.,r))*.75;c*=1.-.41*r;}
+   else {alpha=(1.-smoothstep(.71,1.,r))*.76;c=mix(c,vec3(1.,.95,.5),1.-smoothstep(.11,.73,r));}
+ }
+ if(mode<3.5){
+   c*=mix(vec3(.13,.17,.24),vec3(1.),live);
+   float d=distance(wp,flare.xyz);
+   c+=vec3(1.,.34,.061)*flare.w/(1.+d*d*.115);
+ }
+ float fog=1.-exp(-.000064*depth*depth);
+ if(mode<3.5)c=mix(c,vec3(.24,.167,.457)+vec3(.19,.075,.05)*max(0.,1.-wp.y*.02),min(.94,fog));
+ if(mode>3.5)alpha*=1.-fog*.83;
+ outColor=vec4(c,alpha);
+}`);
+const blur=program(screenVert,`in vec2 uv;out vec4 outColor;uniform sampler2D src;uniform vec2 stepUV;uniform float first;
+void main(){
+ vec3 sum=vec3(0.);
+ for(int i=-5;i<=5;i++){
+  vec3 a=texture(src,uv+float(i)*stepUV).rgb;
+  sum+=a*mix(1.,smoothstep(.54,.98,max(max(a.r,a.g),a.b)),first)*(6.-abs(float(i)))/36.;
+ }
+ outColor=vec4(sum,1.);
+}`);
+const present=program(screenVert,`in vec2 uv;uniform sampler2D src,bloom;out vec4 outColor;
+void main(){
+ vec3 c=texture(src,uv).rgb+texture(bloom,uv).rgb*.88;
+ c*=1.075-.43*dot(uv-.5,uv-.5);
+ outColor=vec4(c,1.);
+}`);
+function tex(){
+ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+ for(const v of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,v,gl.CLAMP_TO_EDGE);
+ for(const v of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,v,gl.LINEAR);
+ return t
+}
+const atlasTexture=tex();
+function upload(img){
+ gl.bindTexture(gl.TEXTURE_2D,atlasTexture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
+ gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+}
+function target(w,h,z){
+ const f=gl.createFramebuffer(),t=tex();gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+ let depth=null;
+ if(z){depth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,depth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth)}
+ return {w,h,t,f,depth}
+}
+let base,wet,lightA,lightB,quality=1;
+function resize(){
+ W=innerWidth;H=innerHeight;aspect=W/H;shortSide=min(W,H);portrait=aspect<.95;flat=H<465&&!portrait;
+ FOV=portrait?min(1.36,.606/aspect):.72;
+ DPR=min(devicePixelRatio||1,2,1650/max(W,H));
+ let w=round(W*DPR),h=round(H*DPR);
+ front.width=w;front.height=h;pen.setTransform(DPR,0,0,DPR,0,0);
+ resizeScene()
+}
+function resizeScene(){
+ const w=canvas.width=max(8,round(front.width*quality)),h=canvas.height=max(8,round(front.height*quality));
+ for(let obj of [base,wet,lightA,lightB])if(obj){gl.deleteFramebuffer(obj.f);gl.deleteTexture(obj.t);gl.deleteRenderbuffer(obj.depth)}
+ base=target(w,h,true);wet=target(w>>1,h>>1,true);lightA=target(w>>2,h>>2,false);lightB=target(w>>2,h>>2,false)
+}
+const locs=new WeakMap();
+function loc(p,k){if(!locs.has(p))locs.set(p,{});const l=locs.get(p);return l[k]??(l[k]=gl.getUniformLocation(p,k))}
+function bind(p,n,t,k){
+ gl.activeTexture(gl.TEXTURE0+n);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(loc(p,k),n)
+}
+function view(p,mirror){
+ gl.useProgram(p);
+ for(const [k,v] of [['eye',cam],['R',right],['U',vertical],['L',look]])gl.uniform3fv(loc(p,k),v);
+ gl.uniform2f(loc(p,'scale'),1/(aspect*FOV),1/FOV);
+ gl.uniform1f(loc(p,'mirror'),mirror);gl.uniform4fv(loc(p,'flare'),flashPoint)
+}
+class Batch{
+ constructor(){this.buffer=gl.createBuffer();this.data=[];this.count=0}
+ send(stream=false){this.count=this.data.length/10;gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(this.data),stream?gl.STREAM_DRAW:gl.STATIC_DRAW);this.data.length=0}
+ draw(){
+  if(!this.count)return;
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  for(let i=0;i<4;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,i<2?3:2,gl.FLOAT,false,40,[0,12,24,32][i])}
+  gl.drawArrays(gl.TRIANGLES,0,this.count)
+ }
+}
+const fixed=new Batch(),buildings=new Batch(),movable=new Batch(),gas=new Batch(),sparkles=new Batch(),pavement=new Batch();
+let batch=fixed,zone=-1;
+function quad(a,b,c,d,color,mode=0,tile=0){
+ const [r,g,h]=rgb(color),dst=batch.data;
+ const u=(tile%4+.006)*.25,v=(floor(tile/4)+.006)*.25,s=mode>=4?0:u,t=mode>=4?0:v,w=mode>=4?1:.247;
+ function vertex(p,x,y){dst.push(p[0],p[1],p[2],r,g,h,x,y,mode,zone)}
+ vertex(a,s,t);vertex(b,s+w,t);vertex(c,s+w,t+w);vertex(a,s,t);vertex(c,s+w,t+w);vertex(d,s,t+w)
+}
+function panel(p,r,u,c,m=0,t=0){
+ const a=add(p,u),b=sub(p,u);quad(sub(a,r),add(a,r),add(b,r),sub(b,r),c,m,t)
+}
+function box(p,x,y,z,c,a=0,tilt=0){
+ const i=rotate(V(x*.5,0,0),a),j=rotate(V(0,y*.5*cos(tilt),y*.5*sin(tilt)),a),k=rotate(V(0,-z*.5*sin(tilt),z*.5*cos(tilt)),a);
+ c=rgb(c);
+ panel(add(p,k),i,j,c);panel(sub(p,k),mul(i,-1),j,mul(c,.84));
+ panel(add(p,i),mul(k,-1),j,mul(c,.7));panel(sub(p,i),k,j,mul(c,.9));
+ panel(add(p,j),i,k,mul(c,1.22));panel(sub(p,j),i,k,mul(c,.5))
+}
+function beam(a,b,width,color){
+ const d=sub(b,a),n=[d[1]*look[2]-d[2]*look[1],d[2]*look[0]-d[0]*look[2],d[0]*look[1]-d[1]*look[0]];
+ panel(mix(a,b,.5),mul(d,.5),mul(norm(n),width*.5),color)
+}
+function puff(pos,r,c,type=4){panel(pos,mul(right,r),mul(vertical,r),c,type)}
+function useTarget(a){gl.bindFramebuffer(gl.FRAMEBUFFER,a?.f||null);gl.viewport(0,0,a?.w||base.w,a?.h||base.h)}
+function scenePass(obj,side){
+ useTarget(obj);gl.disable(gl.BLEND);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
+ gl.disable(gl.DEPTH_TEST);view(sky,side);gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.enable(gl.DEPTH_TEST);view(world,side);bind(world,0,atlasTexture,'atlas');
+ bind(world,1,side>0?wet.t:atlasTexture,'reflection');
+ gl.uniform2f(loc(world,'res'),base.w,base.h);gl.uniform1fv(loc(world,'sectors[0]'),power);
+ if(side>0)pavement.draw();
+ fixed.draw();buildings.draw();movable.draw();
+ gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gas.draw();
+ gl.blendFunc(gl.SRC_ALPHA,gl.ONE);sparkles.draw();
+}
+function render(){
+ zone=-1;
+ movable.send(true);gas.send(true);sparkles.send(true);
+ scenePass(wet,-1);scenePass(base,1);
+ gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);
+ for(let i=0;i<2;i++){
+  useTarget(i?lightB:lightA);gl.useProgram(blur);bind(blur,0,i?lightA.t:base.t,'src');
+  gl.uniform2f(loc(blur,'stepUV'),i?0:1.3/lightA.w,i?1.3/lightA.h:0);gl.uniform1f(loc(blur,'first'),i?0:1);
+  gl.drawArrays(gl.TRIANGLES,0,3)
+ }
+ useTarget(null);gl.useProgram(present);bind(present,0,base.t,'src');bind(present,1,lightB.t,'bloom');gl.drawArrays(gl.TRIANGLES,0,3);
+}
+
