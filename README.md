@@ -60,3 +60,9 @@
 WebGL 2 と Pointer Events が利用できるブラウザで動作します。音は最初の操作後に Web Audio で合成します。放電や爆発による光と画面の揺れがあります。一時停止メニューで「画面の揺れと閃光を抑える」を選べます。
 
 画像、街の3Dモデル、照明、弾道、ケーブルの挙動、効果音はコードで生成しています。外部ライブラリ、画像配信サービス、ビルド手順は不要です。ファイル一式を同じフォルダに置いて `index.html` を開くか、静的なウェブサーバーで配信してください。GitHub Pages では `main` ブランチのルートから配信します。
+
+## 制作について / AI-generated project
+
+本プロジェクトは、Garashia の指示に基づき、ChatGPT（OpenAI）が生成・実装しました。
+
+This project was generated and developed by ChatGPT (OpenAI) following Garashia's directions.
